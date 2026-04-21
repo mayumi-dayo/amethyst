@@ -1,0 +1,148 @@
+body.mobile-app{padding:0;height:var(--mobile-viewport-height,100dvh);overflow:hidden}
+body.mobile-app #app{position:relative;height:var(--mobile-viewport-height,100dvh);min-height:var(--mobile-viewport-height,100dvh);display:flex;flex-direction:column;overflow:hidden}
+body.mobile-app #topbar{position:sticky;top:0;z-index:20;align-items:center;gap:8px;padding:6px;border-width:3px;margin:0}
+body.mobile-app #topbar .left,body.mobile-app #topbar .right{display:flex;align-items:center;gap:8px}
+body.mobile-app #topbar .left{flex:1 1 auto;min-width:0}
+body.mobile-app #topbar .right{flex:0 0 auto;margin-left:auto}
+body.mobile-app #topbar .topbtn{margin-right:0}
+body.mobile-app .top-user-center{flex:0 1 auto;min-width:0;padding:0;align-items:flex-start;justify-content:center}
+body.mobile-app .top-user-center .user-text{min-width:0}
+body.mobile-app .top-user-center .user-name,body.mobile-app .top-user-center .user-uuid{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.mobile-app .speed-dial-modal-backdrop{z-index:220;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);align-items:flex-end;justify-content:center}
+body.mobile-app .speed-dial-modal-backdrop[hidden]{display:none !important}
+body.mobile-app .speed-dial-mobile-modal{width:min(100%,360px);max-width:360px;padding:0;margin:0;border:0;background:transparent;box-shadow:none;display:block}
+body.mobile-app .speed-dial-popup.speed-dial-mobile-popup{position:static;top:auto;right:auto;width:100%;min-height:0;max-height:min(calc(var(--mobile-viewport-height,100dvh) - 108px),520px);padding:12px;border:2px solid var(--border);box-shadow:0 12px 28px rgba(0,0,0,0.35);overflow:auto}
+body.mobile-app #main{flex:1 1 auto;min-height:0;overflow:hidden;border-width:0;margin:0px;padding:4px}
+body.mobile-app #main.myspace-edit-scroll{overflow:auto;-webkit-overflow-scrolling:touch}
+body.mobile-app #mobile-bottom-bar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:stretch;gap:6px;background:var(--panel);border:3px solid var(--border);padding:6px;margin-top:auto;flex:0 0 auto;transition:transform .22s ease,opacity .22s ease}
+body.mobile-app #mobile-bottom-bar.mobile-bottom-bar-below-viewport{position:absolute;left:0;right:0;bottom:0;margin-top:0;transform:translateY(calc(100% + 12px));opacity:0;pointer-events:none}
+body.mobile-app #mobile-bottom-bar .topbtn{flex:1 1 0;min-width:0;margin:0;padding:8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.mobile-app .layout{height:100%;min-height:0;overflow:hidden}
+body.mobile-app [data-mobile-panel]{height:100%;width:100%;overflow:hidden}
+body.mobile-app .mobile-panel-track{display:flex;width:100%;min-width:0;height:100%;flex:1 0 100%;transition:transform .3s ease}
+body.mobile-app .mobile-panel-pane{flex:0 0 100%;min-width:100%;max-width:100%;height:100%;overflow:hidden;box-sizing:border-box}
+body.mobile-app .mobile-panel-pane > *{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+body.mobile-app [data-mobile-panel="messages"][data-mobile-view="list"] .mobile-panel-track{transform:translateX(0)}
+body.mobile-app [data-mobile-panel="messages"][data-mobile-view="chat"] .mobile-panel-track{transform:translateX(-100%)}
+body.mobile-app [data-mobile-panel="rooms"][data-mobile-view="list"] .mobile-panel-track{transform:translateX(0)}
+body.mobile-app [data-mobile-panel="rooms"][data-mobile-view="chat"] .mobile-panel-track{transform:translateX(-100%)}
+body.mobile-app [data-mobile-panel="rooms"][data-mobile-view="members"] .mobile-panel-track{transform:translateX(-200%)}
+body.mobile-app [data-mobile-panel="blogs"][data-mobile-view="list"] .mobile-panel-track{transform:translateX(0)}
+body.mobile-app [data-mobile-panel="blogs"][data-mobile-view="comments"] .mobile-panel-track{transform:translateX(-100%)}
+body.mobile-app .mobile-panel-pane .rooms-side,body.mobile-app .mobile-panel-pane .channels-side,body.mobile-app .mobile-panel-pane .right-panel,body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel,body.mobile-app .mobile-panel-pane .members-side{height:100%;min-height:0}
+body.mobile-app .mobile-panel-pane .right-panel{display:flex;flex-direction:column;width:100%}
+body.mobile-app .mobile-panel-pane .panel{margin:500}
+body.mobile-app .mobile-panel-pane .right-panel{gap:0px}
+body.mobile-app .mobile-panel-pane .room-view,body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel{display:flex;flex-direction:column;min-height:0}
+body.mobile-app .chat-history,body.mobile-app .blog-comments-history{flex:1 1 auto;min-height:0;overflow:auto}
+body.mobile-app .input-panel,body.mobile-app .blog-comments-input{flex:0 0 auto;position:static;bottom:auto;z-index:auto;min-width:0;width:100%}
+body.mobile-app .chat-input-row{width:100%;min-width:0;display:flex;align-items:flex-end}
+body.mobile-app .chat-input-row textarea{min-width:0;width:auto}
+body.mobile-app .msg-action-panel{display:none !important}
+body.mobile-app .mobile-messages-list-pane{display:flex}
+body.mobile-app .mobile-messages-list-pane .messages-side{width:100%;min-width:0;flex:1 1 auto;border-right-width:0}
+body.mobile-app .mobile-messages-list-pane .messages-side .rooms-list,
+body.mobile-app .mobile-messages-list-pane .messages-side .friend,
+body.mobile-app .mobile-friends-layout .messages-side,
+body.mobile-app .mobile-friends-layout .messages-side .rooms-list,
+body.mobile-app .mobile-friends-layout .messages-side .friend,
+body.mobile-app .mobile-members-pane #members-side .friend{width:100%;min-width:0}
+body.mobile-app .mobile-friends-layout{display:flex;flex-direction:column;overflow:auto}
+body.mobile-app .mobile-friends-layout .right-panel{order:1;flex:0 0 auto;width:100%}
+body.mobile-app .mobile-friends-layout .messages-side{order:2;flex:0 0 auto;border-right-width:0}
+body.mobile-app .mobile-messages-list-pane .messages-side .rooms-list,
+body.mobile-app .mobile-members-pane #members-side .rooms-list,
+body.mobile-app .mobile-friends-layout .messages-side .rooms-list{width:100%;min-width:0}
+body.mobile-app .mobile-messages-list-pane .messages-side .friend-meta,
+body.mobile-app .mobile-friends-layout .messages-side .friend-meta,
+body.mobile-app .mobile-members-pane #members-side .friend-meta{min-width:0;flex:1 1 auto}
+body.mobile-app .mobile-messages-list-pane .messages-side .friend-name,
+body.mobile-app .mobile-friends-layout .messages-side .friend-name,
+body.mobile-app .mobile-members-pane #members-side .friend-name,
+body.mobile-app .mobile-messages-list-pane .messages-side .friend-status,
+body.mobile-app .mobile-friends-layout .messages-side .friend-status,
+body.mobile-app .mobile-members-pane #members-side .friend-status{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.mobile-app .mobile-rooms-overview-pane{display:grid;grid-template-columns:76px minmax(0,1fr);width:100%}
+body.mobile-app .mobile-rooms-overview-pane .rooms-side{width:76px;min-width:76px;border-right-width:0}
+body.mobile-app .mobile-rooms-overview-pane .channels-side{min-width:0;width:auto;flex:1 1 auto}
+body.mobile-app .mobile-rooms-overview-pane .channels-list{overflow:auto}
+body.mobile-app .mobile-members-pane #members-side{display:flex !important;width:100%;min-width:0}
+body.mobile-app .mobile-rooms-chat-pane .room-header{margin-bottom:6px}
+body.mobile-app .mobile-room-title,body.mobile-app .mobile-comments-header,body.mobile-app .mobile-settings-header{display:flex;align-items:center;gap:8px;min-width:0}
+body.mobile-app .mobile-room-title h3,body.mobile-app .mobile-comments-header #blog-comments-title,body.mobile-app .mobile-settings-header .settings-panel-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.mobile-app .room-banner-name-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px}
+body.mobile-app .banner-panel .room-banner-name-row{background:transparent}
+body.mobile-app .room-banner-name-row .room-banner-name{min-width:0;flex:1 1 auto;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:transparent;padding:0}
+body.mobile-app .room-banner-name-row #room-settings-btn{flex:0 0 auto}
+body.mobile-app .mobile-room-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+body.mobile-app .mobile-room-actions #room-settings-btn{margin-bottom:0}
+body.mobile-app .mobile-nav-btn{min-width:40px;padding:6px 10px;line-height:1}
+body.mobile-app .blog-comments-open-btn{margin-left:6px}
+body.mobile-app .blogs-layout{height:100%}
+body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel{width:100%}
+body.mobile-app .mobile-members-back{margin-bottom:8px;display:inline-flex}
+body.mobile-app .mobile-settings-layout{display:block;width:100%;height:100%;min-width:0;overflow:hidden}
+body.mobile-app .mobile-settings-layout .mobile-panel-track{width:100%;height:100%;min-width:0;flex:1 1 auto}
+body.mobile-app [data-mobile-panel="settings"][data-mobile-view="list"] .mobile-panel-track,
+body.mobile-app [data-mobile-panel="room-settings"][data-mobile-view="list"] .mobile-panel-track{transform:translateX(0)}
+body.mobile-app [data-mobile-panel="settings"][data-mobile-view="detail"] .mobile-panel-track,
+body.mobile-app [data-mobile-panel="room-settings"][data-mobile-view="detail"] .mobile-panel-track{transform:translateX(-100%)}
+body.mobile-app .mobile-settings-list-pane,
+body.mobile-app .mobile-settings-detail-pane{display:flex;width:100%;min-width:0}
+body.mobile-app .mobile-settings-list-pane .room-settings-nav,
+body.mobile-app .mobile-settings-detail-pane .room-settings-content{width:100%;height:100%;min-width:0}
+body.mobile-app .mobile-settings-list-pane .room-settings-nav{display:flex;flex-direction:column;justify-content:flex-start;align-self:flex-start;flex:1 1 auto;min-width:0;position:static;top:auto;border-right-width:0}
+body.mobile-app .mobile-settings-list-pane .room-settings-nav-header,
+body.mobile-app .mobile-settings-list-pane .room-settings-nav-list,
+body.mobile-app .mobile-settings-list-pane .room-settings-nav-btn{width:100%;min-width:0;max-width:none;flex:0 0 auto}
+body.mobile-app .mobile-settings-list-pane .room-settings-nav-list{width:100%;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;flex:0 0 auto;margin-top:12px}
+body.mobile-app .mobile-settings-detail-pane .room-settings-content{padding:8px;overflow:auto;max-height:none;min-width:0}
+body.mobile-app .mobile-settings-header{margin-bottom:8px;justify-content:space-between}
+body.mobile-app .mobile-settings-header .mobile-settings-header-left{display:flex;align-items:center;gap:8px;min-width:0}
+body.mobile-app .mobile-settings-panel-host{width:100%;min-width:0}
+body.mobile-app .mobile-settings-panel-host > .window{display:none;width:100%;min-width:0;max-width:none}
+body.mobile-app .mobile-settings-panel-host > .window.active{display:block;width:100%}
+body.mobile-app .myspace-banner-wrap{position:relative}
+body.mobile-app .myspace-edit-top{position:absolute;top:8px;left:8px;z-index:2;margin:0}
+body.mobile-app .myspace-edit-top .myspace-edit-stick{position:static;bottom:auto;left:auto;z-index:auto;padding:8px 12px;font-size:20px}
+body.mobile-app .myspace-edit-container{display:block;padding:8px;min-height:100%}
+body.mobile-app .myspace-edit-form{flex:1 1 auto;width:100%;max-width:none;max-height:none;overflow:visible}
+body.mobile-app .mobile-profile-page{display:flex;flex-direction:column;gap:12px;padding:8px;min-height:100%;overflow:auto}
+body.mobile-app .mobile-profile-card{position:relative;display:flex;flex-direction:column;align-self:stretch;width:100%;min-height:260px;overflow:visible}
+body.mobile-app .mobile-profile-card .mini-profile-banner{height:124px;min-height:124px;flex:0 0 124px}
+body.mobile-app .mobile-profile-card .mini-profile-avatar{top:auto;bottom:-42px;left:14px;transform:none;width:88px!important;height:88px!important;max-width:88px;max-height:88px}
+body.mobile-app .mobile-profile-card .mini-profile-body{display:block;flex:0 0 auto;min-height:auto;padding:56px 14px 14px 14px}
+body.mobile-app .mobile-profile-card .mini-profile-name-line,
+body.mobile-app .mobile-profile-card .mini-profile-uuid-row{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:nowrap}
+body.mobile-app .mobile-profile-card .mini-profile-name-block,
+body.mobile-app .mobile-profile-card .mini-profile-uuid{min-width:0;flex:1 1 auto}
+body.mobile-app .mobile-profile-card .mini-profile-name{display:block;line-height:1.2}
+body.mobile-app .mobile-profile-card .mini-profile-status-wrap,
+body.mobile-app .mobile-profile-card .mobile-profile-flag-tz{flex:0 1 auto;max-width:50%;justify-content:flex-end;text-align:right;white-space:normal}
+body.mobile-app .mobile-profile-card .mobile-profile-status-wrap{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;line-height:1.2;margin-left:auto}
+body.mobile-app .mobile-profile-card .mobile-profile-status-text,
+body.mobile-app .mobile-profile-card .mobile-profile-tz-text{word-break:break-word;overflow-wrap:anywhere}
+body.mobile-app .mobile-profile-card .mobile-profile-flag-tz{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;line-height:1.2;margin-left:auto}
+body.mobile-app .mobile-profile-card .mobile-profile-flag{flex:0 0 auto}
+body.mobile-app .mobile-profile-card-actions{position:absolute;top:8px;left:8px;z-index:3;display:flex;gap:8px}
+body.mobile-app .mobile-profile-primary-action{position:absolute;top:10px;right:14px;z-index:3;display:flex;justify-content:flex-end;align-items:center;max-width:calc(100% - 124px)}
+body.mobile-app .mobile-profile-primary-action .btn{max-width:100%}
+body.mobile-app .mobile-profile-section{padding:12px}
+body.mobile-app .mobile-profile-section-title{font-weight:700;margin-bottom:8px}
+body.mobile-app .mobile-profile-section-toggle{width:100%;display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+body.mobile-app .mobile-profile-section-toggle .mobile-profile-section-title{margin-bottom:0}
+body.mobile-app .mobile-profile-section-body{margin-top:8px}
+body.mobile-app .mobile-profile-section.is-collapsed .mobile-profile-section-body{display:none}
+body.mobile-app .mobile-profile-role-panel{display:flex;flex-wrap:wrap;gap:8px}
+body.mobile-app .mobile-profile-role-panel .mini-profile-role{max-width:100%;word-break:break-word;overflow-wrap:anywhere}
+body.mobile-app .mobile-profile-role-empty{color:var(--muted);font-size:13px}
+body.mobile-app .mobile-profile-about{flex:none;min-height:120px;max-height:none}
+body.mobile-app .mobile-profile-friends-list{width:100%}
+body.mobile-app .mobile-profile-friends-list .friend{width:100%;min-width:0}
+body.mobile-app .mobile-profile-friends-list .friend-meta{min-width:0;flex:1 1 auto}
+body.mobile-app .mobile-profile-friends-list .friend-name,
+body.mobile-app .mobile-profile-friends-list .friend-status{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.mobile-app .message-action-modal{max-width:420px}
+body.mobile-app .message-action-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+body.mobile-app .message-action-list-btn{width:100%;text-align:left}
+body.mobile-app textarea{font-size:16px}

@@ -1,0 +1,29 @@
+{
+  "name": "amethyst-server",
+  "version": "0.1.0",
+  "description": "Prototype backend for Matcha Latte",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "voice": "node voice-server.js",
+    "import-db-json": "node scripts/import-db-json-to-postgres.js",
+    "upgrade-db": "node upgrade-db.js",
+    "upgrade-db.js": "node upgrade-db.js"
+  },
+  "dependencies": {
+    "body-parser": "^1.20.2",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "node-fetch": "^2.6.7",
+    "pg": "^8.13.3",
+    "request-ip": "^3.3.0",
+    "uuid": "^9.0.0",
+    "bcryptjs": "^2.4.3"
+    ,"socket.io": "^4.7.2"
+    ,"multer": "^1.4.5-lts.1"
+    ,"ws": "^8.16.0"
+  },
+  "engines": {
+    "node": ">=14"
+  }
+}

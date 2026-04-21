@@ -1,0 +1,160 @@
+const SWIPE_MIN_DISTANCE_PX = 60;
+const SWIPE_MAX_OFF_AXIS_PX = 50;
+
+let gesturesBound = false;
+let touchStartX = 0;
+let touchStartY = 0;
+let touchActive = false;
+
+function isRoomsRouteActive(){
+	return (location.hash || '#rooms') === '#rooms';
+}
+
+function getRoomsRoot(){
+	return document.querySelector('[data-mobile-panel="rooms"]');
+}
+
+function isMessagesRouteActive(){
+	return (location.hash || '#rooms') === '#messages';
+}
+
+function getMessagesRoot(){
+	return document.querySelector('[data-mobile-panel="messages"]');
+}
+
+function isBlogsRouteActive(){
+	return (location.hash || '#rooms') === '#blogs';
+}
+
+function getBlogsRoot(){
+	return document.querySelector('[data-mobile-panel="blogs"]');
+}
+
+function isSettingsRouteActive(){
+	return (location.hash || '#rooms') === '#settings';
+}
+
+function getSettingsRoot(){
+	return document.querySelector('[data-mobile-panel="settings"]');
+}
+
+function isEditableTarget(target){
+	if(!(target instanceof Element)) return false;
+	return !!target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
+}
+
+function clickElement(el){
+	if(!el || typeof el.click !== 'function') return false;
+	if('disabled' in el && el.disabled) return false;
+	el.click();
+	return true;
+}
+
+function triggerActiveRoomsChannel(){
+	const activeChannel = document.querySelector('.channels-list .channel.active[data-type="text"]')
+		|| document.querySelector('.channels-list .channel[data-type="text"]');
+	return clickElement(activeChannel);
+}
+
+function triggerCurrentMessagesChat(){
+	const header = document.getElementById('dm-header');
+	const selectedUuid = header?.dataset?.uuid || '';
+	if(!selectedUuid) return false;
+	const selectedFriend = document.querySelector(`.messages-side .friend[data-uuid="${CSS.escape(selectedUuid)}"]`);
+	return clickElement(selectedFriend);
+}
+
+function handleMessagesSwipe(direction){
+	if(!isMessagesRouteActive()) return false;
+	const root = getMessagesRoot();
+	if(!root) return false;
+	const view = root.dataset.mobileView || 'list';
+	if(view === 'list' && direction === 'left'){
+		return triggerCurrentMessagesChat();
+	}
+	if(view === 'chat' && direction === 'right'){
+		return clickElement(document.getElementById('dm-mobile-back'));
+	}
+	return false;
+}
+
+function handleRoomsSwipe(direction){
+	if(!isRoomsRouteActive()) return false;
+	const root = getRoomsRoot();
+	if(!root) return false;
+	const view = root.dataset.mobileView || 'list';
+	if(view === 'list' && direction === 'left'){
+		return triggerActiveRoomsChannel();
+	}
+	if(view === 'chat' && direction === 'left'){
+		return clickElement(document.getElementById('room-members-btn'));
+	}
+	if(view === 'chat' && direction === 'right'){
+		return clickElement(document.getElementById('mobile-room-list-back'));
+	}
+	if(view === 'members' && direction === 'right'){
+		return clickElement(document.getElementById('mobile-members-back'));
+	}
+	return false;
+}
+
+function handleSettingsSwipe(direction){
+	if(!isSettingsRouteActive()) return false;
+	if(direction !== 'right') return false;
+	const root = getSettingsRoot();
+	if(!root) return false;
+	const view = root.dataset.mobileView || 'list';
+	if(view !== 'detail') return false;
+	return clickElement(document.getElementById('mobile-settings-back'));
+}
+
+function handleBlogsSwipe(direction){
+	if(!isBlogsRouteActive()) return false;
+	if(direction !== 'right') return false;
+	const root = getBlogsRoot();
+	if(!root) return false;
+	const view = root.dataset.mobileView || 'list';
+	if(view !== 'comments') return false;
+	return clickElement(document.getElementById('blog-comments-back'));
+}
+
+function onTouchStart(ev){
+	if(ev.touches.length !== 1) return;
+	if(isEditableTarget(ev.target)) return;
+	const touch = ev.touches[0];
+	touchStartX = touch.clientX;
+	touchStartY = touch.clientY;
+	touchActive = true;
+}
+
+function onTouchEnd(ev){
+	if(!touchActive) return;
+	touchActive = false;
+	const touch = ev.changedTouches && ev.changedTouches[0];
+	if(!touch) return;
+	const dx = touch.clientX - touchStartX;
+	const dy = touch.clientY - touchStartY;
+	if(Math.abs(dx) < SWIPE_MIN_DISTANCE_PX) return;
+	if(Math.abs(dy) > SWIPE_MAX_OFF_AXIS_PX) return;
+	if(Math.abs(dx) <= Math.abs(dy)) return;
+	const direction = dx < 0 ? 'left' : 'right';
+	const handled = handleRoomsSwipe(direction)
+		|| handleSettingsSwipe(direction)
+		|| handleMessagesSwipe(direction)
+		|| handleBlogsSwipe(direction);
+	if(handled){
+		ev.preventDefault();
+	}
+}
+
+function onTouchCancel(){
+	touchActive = false;
+}
+
+export function initMobileGestures(){
+	if(gesturesBound) return;
+	gesturesBound = true;
+	document.addEventListener('touchstart', onTouchStart, { passive: true });
+	document.addEventListener('touchend', onTouchEnd, { passive: false });
+	document.addEventListener('touchcancel', onTouchCancel, { passive: true });
+}

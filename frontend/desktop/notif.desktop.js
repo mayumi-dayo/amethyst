@@ -1,0 +1,439 @@
+import {
+	DEFAULT_NOTIFICATION_SOUND,
+	NOTIFICATION_SOUND_RECENT_MS,
+	ALLOWED_NOTIFICATION_SOUND_TYPES
+} from '/lib.js';
+import { getDesktopShared } from '/desktop/shared.desktop.js';
+
+const notificationSoundRecentKeys = new Map();
+
+function browserNotifyKey(){
+	const { state } = getDesktopShared();
+	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
+	return `pref:browserNotify:${uid}`;
+}
+
+function soundNotifyKey(){
+	const { state } = getDesktopShared();
+	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
+	return `pref:soundNotify:${uid}`;
+}
+
+function notificationVolumeKey(){
+	const { state } = getDesktopShared();
+	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
+	return `pref:notifyVolume:${uid}`;
+}
+
+function notificationSoundUrlKey(){
+	const { state } = getDesktopShared();
+	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
+	return `pref:notifySoundUrl:${uid}`;
+}
+
+function notificationSoundNameKey(){
+	const { state } = getDesktopShared();
+	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
+	return `pref:notifySoundName:${uid}`;
+}
+
+export function browserNotifyEnabled(){
+	const { state } = getDesktopShared();
+	try{
+		if(state.user && state.user.dnd) return false;
+		if(state.user && typeof state.user.notifyBrowserGlobal !== 'undefined') return !!state.user.notifyBrowserGlobal;
+		const stored = localStorage.getItem(browserNotifyKey());
+		if(stored !== null) return stored === 'true';
+	}catch(e){ return false; }
+	return false;
+}
+
+export function setBrowserNotifyEnabled(v){
+	const { state } = getDesktopShared();
+	try{ localStorage.setItem(browserNotifyKey(), v ? 'true' : 'false'); }catch(e){}
+	try{ if(state.user) state.user.notifyBrowserGlobal = !!v; }catch(e){}
+	if(v && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default'){
+		try{ Notification.requestPermission().catch(()=>{}); }catch(e){}
+	}
+}
+
+function soundNotifyEnabledGlobal(){
+	const { state } = getDesktopShared();
+	try{
+		if(state.user && state.user.dnd) return false;
+		if(state.user && typeof state.user.notifySoundGlobal !== 'undefined') return !!state.user.notifySoundGlobal;
+		const stored = localStorage.getItem(soundNotifyKey());
+		if(stored !== null) return stored === 'true';
+	}catch(e){}
+	return true;
+}
+
+export function setSoundNotifyEnabledGlobal(v){
+	const { state } = getDesktopShared();
+	try{ localStorage.setItem(soundNotifyKey(), v ? 'true' : 'false'); }catch(e){}
+	try{ if(state.user) state.user.notifySoundGlobal = !!v; }catch(e){}
+}
+
+export function getNotificationSoundVolume(){
+	const { state } = getDesktopShared();
+	try{
+		if(state.user && typeof state.user.notifySoundVolume === 'number'){
+			const num = Number(state.user.notifySoundVolume);
+			if(Number.isFinite(num)) return Math.min(1, Math.max(0, num));
+		}
+	}catch(e){}
+	try{
+		const raw = localStorage.getItem(notificationVolumeKey());
+		if(raw !== null){
+			const num = Number(raw);
+			if(Number.isFinite(num)) return Math.min(1, Math.max(0, num));
+		}
+	}catch(e){}
+	return 1;
+}
+
+export function setNotificationSoundVolume(v){
+	const { state } = getDesktopShared();
+	let num = Number(v);
+	if(!Number.isFinite(num)) num = 1;
+	num = Math.min(1, Math.max(0, num));
+	try{ localStorage.setItem(notificationVolumeKey(), String(num)); }catch(e){}
+	try{ if(state.user) state.user.notifySoundVolume = num; }catch(e){}
+	return num;
+}
+
+function getNotificationSoundUrl(){
+	const { state } = getDesktopShared();
+	try{
+		const custom = state.user && state.user.notifySoundCustomUrl;
+		if(custom) return custom;
+	}catch(e){}
+	try{
+		const raw = localStorage.getItem(notificationSoundUrlKey());
+		if(raw) return raw;
+	}catch(e){}
+	return DEFAULT_NOTIFICATION_SOUND;
+}
+
+export function setNotificationSoundUrl(url){
+	const { state } = getDesktopShared();
+	try{
+		const key = notificationSoundUrlKey();
+		if(url) localStorage.setItem(key, url);
+		else localStorage.removeItem(key);
+	}catch(e){}
+	try{ if(state.user) state.user.notifySoundCustomUrl = url || ''; }catch(e){}
+}
+
+function getNotificationSoundName(){
+	const { state } = getDesktopShared();
+	try{
+		const custom = state.user && state.user.notifySoundCustomName;
+		if(custom) return custom;
+	}catch(e){}
+	try{
+		const raw = localStorage.getItem(notificationSoundNameKey());
+		if(raw) return raw;
+	}catch(e){}
+	return '';
+}
+
+export function setNotificationSoundName(name){
+	const { state } = getDesktopShared();
+	try{
+		const key = notificationSoundNameKey();
+		if(name) localStorage.setItem(key, name);
+		else localStorage.removeItem(key);
+	}catch(e){}
+	try{ if(state.user) state.user.notifySoundCustomName = name || ''; }catch(e){}
+}
+
+export function playNotificationSound(opts={}){
+	try{
+		const url = opts.urlOverride || getNotificationSoundUrl() || DEFAULT_NOTIFICATION_SOUND;
+		if(!url) return Promise.resolve();
+		const volSource = (typeof opts.volumeOverride === 'number') ? opts.volumeOverride : getNotificationSoundVolume();
+		let vol = Number(volSource);
+		if(!Number.isFinite(vol)) vol = 1;
+		vol = Math.min(1, Math.max(0, vol));
+		const audio = new Audio(url);
+		audio.volume = vol;
+		return audio.play();
+	}catch(e){
+		return Promise.reject(e);
+	}
+}
+
+function stripMarkdown(md=''){
+	try{
+		let s = String(md);
+		s = s.replace(/```[\s\S]*?```/g, '');
+		s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+		s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+		s = s.replace(/[>*_`#~]/g, '');
+		s = s.replace(/\s+/g, ' ').trim();
+		return s.slice(0, 200);
+	}catch(e){ return md; }
+}
+
+function buildNotificationDisplay(notification){
+	const { t } = getDesktopShared();
+	const type = notification?.type;
+	const data = notification?.data || {};
+	const fallbackSender = data.senderName || data.authorName || data.senderUuid || data.authorUuid || t('someone') || 'Someone';
+	const fallbackRoom = data.roomName || data.roomId || data.channel || t('room') || 'Room';
+	const defaultTitle = t('notification_generic_title') || 'New notification';
+	const defaultBody = t('notification_generic_body') || 'You have a new notification.';
+	const defaultIcon = data.senderAvatar || data.authorAvatar || data.roomIcon || '/import/defaultProfile.jpg';
+	const result = { title: defaultTitle, body: defaultBody, icon: defaultIcon, tag: `notif:${notification?.id || Date.now()}` };
+	if(type === 'dm-message'){
+		const preview = stripMarkdown(data.messageText || '') || (t('notification_dm_no_text') || 'Open to view the message.');
+		result.title = `${fallbackSender}`;
+		result.body = preview;
+		result.icon = data.senderAvatar || result.icon;
+	}else if(type === 'room-message'){
+		const preview = stripMarkdown(data.messageText || '') || (t('notification_room_no_text') || 'Open the room to view.');
+		const channelLabel = data.channel || t('notification_room_channel_label') || 'chat';
+		result.title = `${fallbackSender}:${channelLabel},${fallbackRoom}`;
+		result.body = preview;
+		result.icon = data.senderAvatar || result.icon;
+	}else if(type === 'friend-request'){
+		result.title = t('notification_friend_request_title') || 'New friend request';
+		const uuidLabel = data.senderUuid || fallbackSender;
+		result.body = `${uuidLabel} ${t('notification_friend_request_body') || 'wants to be your friend'}`;
+		result.icon = data.senderAvatar || result.icon;
+	}else if(type === 'room-invite'){
+		result.title = t('notification_room_invite_title') || 'You have been invited to join a room';
+		const roomLabel = data.roomName || data.roomId || t('room') || 'Room';
+		const inviter = fallbackSender;
+		result.body = `${inviter} ${t('notification_room_invite_body') || 'has invited you to join'} ${roomLabel}`;
+		result.icon = data.senderAvatar || result.icon;
+	}else if(type === 'blog-post'){
+		const blogTitle = (data.blogTitle || '').trim();
+		result.title = `${fallbackSender} posted a new blog!`;
+		result.body = blogTitle || (t('notification_blog_post_no_title') || 'New blog entry');
+		result.icon = data.authorAvatar || result.icon;
+	}
+	return result;
+}
+
+function cleanupNotificationSoundKeys(){
+	const now = Date.now();
+	notificationSoundRecentKeys.forEach((expires, key)=>{
+		if(expires <= now) notificationSoundRecentKeys.delete(key);
+	});
+}
+
+function registerNotificationSoundKey(key){
+	if(!key) return true;
+	cleanupNotificationSoundKeys();
+	if(notificationSoundRecentKeys.has(key)) return false;
+	notificationSoundRecentKeys.set(key, Date.now() + NOTIFICATION_SOUND_RECENT_MS);
+	return true;
+}
+
+function buildNotificationSoundKey(notification){
+	if(!notification) return '';
+	const data = notification.data || {};
+	return notification.id || data.messageId || data.id || `${notification.type || 'notification'}::${data.roomId || data.dmRoomId || data.blogId || data.requestId || data.channel || ''}::${data.senderUuid || data.authorUuid || ''}`;
+}
+
+function getNotificationRoomId(notification){
+	if(!notification) return null;
+	const data = notification.data || {};
+	return data.roomId || data.dmRoomId || data.room || null;
+}
+
+function normalizeNotificationChannelValue(value){
+	if(typeof value !== 'string') return '';
+	return value.trim();
+}
+
+function getNotificationChannel(notification){
+	if(!notification) return '';
+	const data = notification.data || {};
+	const channel = normalizeNotificationChannelValue(data.channel);
+	if(channel) return channel;
+	if(notification.type === 'dm-message') return 'dm';
+	return '';
+}
+
+function isSelfIdle(){
+	const { state } = getDesktopShared();
+	const me = state.user;
+	if(!me || !me.uuid) return false;
+	const presenceEntry = state._presence && state._presence[me.uuid];
+	if(presenceEntry && typeof presenceEntry.color === 'string') return presenceEntry.color.toLowerCase() === 'yellow';
+	if(typeof me.lastActivity === 'number') return (Date.now() - me.lastActivity) >= (7 * 60 * 1000);
+	return false;
+}
+
+function isRoomNotificationSoundEnabled(notification){
+	const { getRoomSettings } = getDesktopShared();
+	const roomId = getNotificationRoomId(notification);
+	if(!roomId) return true;
+	try{
+		const settings = getRoomSettings(roomId);
+		if(settings && settings.notifySound === false) return false;
+	}catch(e){}
+	return true;
+}
+
+function isRoomBrowserNotificationEnabled(notification){
+	const { getRoomSettings } = getDesktopShared();
+	const roomId = getNotificationRoomId(notification);
+	if(!roomId) return true;
+	try{
+		const settings = getRoomSettings(roomId);
+		if(settings && settings.notifyBrowser === false) return false;
+	}catch(e){}
+	return true;
+}
+
+function isNotificationFromActiveConversation(notification){
+	const { state } = getDesktopShared();
+	if(!notification) return false;
+	const roomId = getNotificationRoomId(notification);
+	if(!roomId) return false;
+	const active = state._activeConversation;
+	if(!active || !active.roomId || active.roomId !== roomId) return false;
+	return normalizeNotificationChannelValue(active.channel || '') === getNotificationChannel(notification);
+}
+
+function shouldSuppressNotification(notification){
+	if(!notification || !notification.type) return true;
+	if(isSelfIdle()) return false;
+	if(notification.type === 'room-message' || notification.type === 'dm-message') return isNotificationFromActiveConversation(notification);
+	return false;
+}
+
+function isNotificationSoundAllowed(notification){
+	if(!notification || !notification.type) return false;
+	if(!ALLOWED_NOTIFICATION_SOUND_TYPES.has(notification.type)) return false;
+	if((notification.type === 'room-message' || notification.type === 'dm-message') && !isRoomNotificationSoundEnabled(notification)) return false;
+	return true;
+}
+
+function maybePlaySoundForNotification(notification){
+	if(!notification || !notification.type) return;
+	if(!soundNotifyEnabledGlobal()) return;
+	if(!isNotificationSoundAllowed(notification)) return;
+	const key = buildNotificationSoundKey(notification);
+	if(!registerNotificationSoundKey(key)) return;
+	try{ playNotificationSound().catch(()=>{}); }catch(e){}
+}
+
+function maybeShowBrowserNotification(notification){
+	if(!notification || !notification.type) return;
+	if(!browserNotifyEnabled()) return;
+	if((notification.type === 'room-message' || notification.type === 'dm-message') && !isRoomBrowserNotificationEnabled(notification)) return;
+	if(typeof window === 'undefined' || !('Notification' in window)) return;
+	if(Notification.permission === 'denied') return;
+	const details = buildNotificationDisplay(notification);
+	if(Notification.permission === 'default'){
+		try{
+			Notification.requestPermission().then(result=>{
+				if(result === 'granted'){
+					try{ maybeShowBrowserNotification(notification); }catch(e){}
+				}
+			}).catch(()=>{});
+		}catch(e){}
+		return;
+	}
+	if(Notification.permission !== 'granted') return;
+	try{
+		const note = new Notification(details.title, { body: details.body, icon: details.icon, tag: details.tag });
+		setTimeout(()=>{ try{ note.close(); }catch(e){} }, 8000);
+	}catch(e){ console.warn('browser notification failed', e); }
+}
+
+function handleServerNotification(notification){
+	const { refreshFriendInviteIndicator } = getDesktopShared();
+	if(!notification || !notification.type) return;
+	if(shouldSuppressNotification(notification)) return;
+	try{ maybePlaySoundForNotification(notification); }catch(e){ console.warn('sound notification failed', e); }
+	try{ maybeShowBrowserNotification(notification); }catch(e){ console.warn('browser notification error', e); }
+	if(notification.type === 'friend-request' || notification.type === 'room-invite'){
+		try{ refreshFriendInviteIndicator(); }catch(e){ console.warn('refresh invites failed', e); }
+	}
+}
+
+export function bindDesktopNotificationHandlers(){
+	const { socket } = getDesktopShared();
+	if(!socket || socket.__desktopNotificationHandlersBound) return;
+	socket.__desktopNotificationHandlersBound = true;
+	socket.on('notification', payload=>{
+		try{ handleServerNotification(payload); }catch(err){ console.warn('notification handler failed', err); }
+	});
+}
+
+function getTopbarButton(route){
+	const normalized = (route || '').replace(/^#/, '');
+	return document.querySelector(`#topbar .topbtn[data-route="#${normalized}"]`);
+}
+
+function setTopbarButtonHighlight(routeOrButton, highlight){
+	const btn = typeof routeOrButton === 'string' ? getTopbarButton(routeOrButton) : routeOrButton;
+	if(!btn) return;
+	let base = btn.dataset.baseLabel;
+	if(!base){
+		base = btn.textContent || '';
+		btn.dataset.baseLabel = base;
+	}
+	if(!base) return;
+	btn.textContent = highlight ? `-- ${base} --` : base;
+	btn.classList.toggle('topbtn-highlight', !!highlight);
+}
+
+function isLikelyDmRoom(roomId){
+	if(!roomId || typeof roomId !== 'string') return false;
+	const parts = roomId.split(':');
+	return parts.length === 2 && Boolean(parts[0]) && Boolean(parts[1]);
+}
+
+export function updateRoomsAndMessagesTopbarIndicators(){
+	const { state } = getDesktopShared();
+	let hasRoomUnread = false;
+	let hasDmUnread = false;
+	Object.entries(state.unread || {}).forEach(([roomId, count])=>{
+		if(!count || count <= 0) return;
+		if(isLikelyDmRoom(roomId)) hasDmUnread = true;
+		else hasRoomUnread = true;
+	});
+	setTopbarButtonHighlight('rooms', hasRoomUnread);
+	setTopbarButtonHighlight('messages', hasDmUnread);
+}
+
+export function clearPendingScroll(roomId){
+	const { state } = getDesktopShared();
+	if(!roomId) return;
+	if(state.pendingScroll[roomId]) state.pendingScroll[roomId] = 0;
+	const btn = document.getElementById('unread-indicator');
+	if(btn) btn.remove();
+}
+
+export function renderUnreadIndicator(roomId){
+	const { state } = getDesktopShared();
+	if(!roomId) return;
+	const inputRow = document.querySelector('.chat-input-row');
+	const count = state.pendingScroll[roomId] || 0;
+	if(!count || !inputRow){
+		const existing = document.getElementById('unread-indicator');
+		if(existing) existing.remove();
+		return;
+	}
+	let btn = document.getElementById('unread-indicator');
+	if(!btn){
+		btn = document.createElement('button');
+		btn.id = 'unread-indicator';
+		btn.className = 'btn';
+		btn.style.marginRight = '8px';
+		btn.addEventListener('click', ()=>{
+			const chat = document.querySelector('.chat-history');
+			if(chat) chat.scrollTop = chat.scrollHeight;
+			clearPendingScroll(roomId);
+		});
+		inputRow.insertBefore(btn, inputRow.firstChild);
+	}
+	btn.textContent = `${count} new`;
+}

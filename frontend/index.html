@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Amethyst (beta)</title>
+    <link id="app-shared-stylesheet" rel="stylesheet" href="/css/styles.shared.css">
+    <link id="app-stylesheet" rel="stylesheet" href="/css/styles.desktop.css">
+  </head>
+  <body>
+    <div id="app">
+      <!-- top bar -->
+      <div id="topbar">
+        <div class="left">
+          <!-- Messages button (translated at runtime) -->
+          <button data-route="#messages" class="topbtn">Messages</button>
+          <button data-route="#rooms" class="topbtn">Rooms</button>
+          <button data-route="#blogs" class="topbtn">Blogs</button>
+        </div>
+        <div id="top-user-center" class="top-user-center">
+          <!-- user profile will be injected here -->
+        </div>
+        <div class="right">
+          <button id="voice-window-toggle" class="topbtn voice-window-toggle hidden" type="button" aria-pressed="false">Voice</button>
+          <button data-route="#friends" class="topbtn">Friends</button>
+          <button data-route="#settings" class="topbtn">Settings</button>
+          <div class="speed-dial-wrapper">
+            <button id="speed-dial-btn" class="topbtn speed-dial-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="speed-dial-popup">Speed Dial</button>
+            <div id="speed-dial-popup" class="speed-dial-popup" role="dialog" aria-modal="false" aria-labelledby="speed-dial-title" hidden>
+              <div class="speed-dial-header">
+                <button type="button" id="speed-dial-device-back" class="btn speed-dial-back-btn hidden" aria-label="Back">Back</button>
+                <span id="speed-dial-title">Speed Dial</span>
+              </div>
+              <div id="speed-dial-main-pane" class="speed-dial-main-pane">
+                <form id="speed-dial-form" class="speed-dial-form">
+                  <div id="speed-dial-dnd-field" class="speed-dial-dnd-field"></div>
+                  <div class="speed-dial-status-row">
+                    <label class="speed-dial-field" for="speed-dial-status">
+                      <span>Status</span>
+                      <input id="speed-dial-status" type="text" maxlength="140" placeholder="Set a quick status" />
+                    </label>
+                    <button type="submit" id="speed-dial-apply" class="btn speed-dial-apply-btn">Save</button>
+                  </div>
+                  <div id="speed-dial-voice-section" class="speed-dial-voice-section">
+                    <div id="speed-dial-voice-label" class="speed-dial-section-label"><span>Voice</span></div>
+                    <div class="speed-dial-voice-buttons">
+                      <button type="button" id="speed-dial-voice-mute" class="btn speed-dial-voice-mute">Mute</button>
+                      <button type="button" id="speed-dial-input-device-btn" class="btn speed-dial-input-device">Input device</button>
+                    </div>
+                  </div>
+                  <div id="speed-dial-feedback" class="speed-dial-feedback" role="status" aria-live="polite"></div>
+                </form>
+              </div>
+              <div id="speed-dial-device-pane" class="speed-dial-device-pane hidden" aria-live="polite">
+                <div class="speed-dial-device-list" id="speed-dial-device-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <main id="main"></main>
+
+      <!-- language selector is injected into the login/register view so it appears under the auth window -->
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+      function showBootError(label, detail) {
+        try {
+          let el = document.getElementById('boot-error-overlay');
+          if (!el) {
+            el = document.createElement('pre');
+            el.id = 'boot-error-overlay';
+            el.style.position = 'fixed';
+            el.style.left = '0';
+            el.style.right = '0';
+            el.style.bottom = '0';
+            el.style.maxHeight = '45vh';
+            el.style.overflow = 'auto';
+            el.style.margin = '0';
+            el.style.padding = '10px';
+            el.style.background = '#220';
+            el.style.color = '#f88';
+            el.style.font = '12px/1.4 monospace';
+            el.style.zIndex = '999999';
+            document.body.appendChild(el);
+          }
+          const text = `[boot-error] ${label}\n${String(detail || '')}`;
+          el.textContent = text;
+        } catch (_) {}
+      }
+
+      window.addEventListener('error', ev => {
+        const msg = ev && (ev.message || (ev.error && ev.error.message)) || 'Unknown error';
+        const where = ev && ev.filename ? `${ev.filename}:${ev.lineno || 0}:${ev.colno || 0}` : '';
+        const stack = ev && ev.error && ev.error.stack ? `\n${ev.error.stack}` : '';
+        showBootError(msg, `${where}${stack}`);
+      });
+
+      window.addEventListener('unhandledrejection', ev => {
+        const reason = ev && ev.reason;
+        const message = reason && reason.message ? reason.message : String(reason || 'Unhandled rejection');
+        const stack = reason && reason.stack ? `\n${reason.stack}` : '';
+        showBootError(message, stack);
+      });
+
+      const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
+      const isTouchMac = /Macintosh/i.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1;
+      const appScript = document.createElement('script');
+      appScript.type = 'module';
+      const isMobile = mobileUa.test(navigator.userAgent || '') || isTouchMac;
+      const stylesheet = document.getElementById('app-stylesheet');
+      if (stylesheet) {
+        stylesheet.href = isMobile ? '/css/styles.mobile.css' : '/css/styles.desktop.css';
+      }
+      appScript.src = isMobile
+        ? '/mobile/core.mobile.js?v=20260421'
+        : '/desktop/core.desktop.js?v=20260421';
+      document.body.appendChild(appScript);
+    </script>
+  </body>
+  </html>

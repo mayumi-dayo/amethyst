@@ -1,0 +1,235 @@
+{
+  "rooms": "Mga Kuwarto",
+  "blogs": "Mga Blog",
+  "myspace": "Aking Space",
+  "friends": "Mga Kaibigan",
+  "settings": "Mga Setting",
+  "login": "Mag-login",
+  "create_account": "Gumawa ng Account",
+  "uuid": "UUID",
+  "password": "Password",
+  "language": "Wika",
+  "incorrect_login": "maling uuid/password",
+  "please_login": "Mangyaring mag-login",
+  "create": "Gumawa",
+  "created": "nagawa — mangyaring mag-login",
+  "display_color": "Kulayan ang display name (HINDI GUMAGANA)",
+  "status": "Status",
+  "apply": "Ilapat",
+  "save": "I-save",
+  "logout": "Mag-log out",
+  "new": "Bago",
+  "title": "Pamagat",
+  "markdown": "Markdown",
+  "edit": "I-edit",
+  "invite": "Imbitahin",
+  "send": "Ipadala",
+  "create_room": "Gumawa ng Kwarto",
+  "room_name": "Pangalan ng Kwarto",
+  "channels": "mga channel na pinaghiwalay ng kuwit (hal. general,memes)",
+  "admins": "mga admin UUID na pinaghiwalay ng kuwit (idadagdag ang creator)",
+  "channels_header": "Mga Channel",
+  "no_channels": "Walang channel",
+  "select_channel": "Pumili ng channel",
+  "message_channel_placeholder": "Magpadala ng mensahe sa # {channel}",
+  "icon": "Icon",
+  "channels_label": "Channels",
+  "invite_label": "Imbitasyon",
+  "invite_label_placeholder": "UUID ng user",
+  "members_label": "Mga Miyembro",
+  "members_search_placeholder": "Hanapin ang mga miyembro",
+  "members_search_empty": "Walang miyembrong tumutugma sa iyong paghahanap",
+  "change_icon": "Palitan ang icon",
+  "send_invite": "Ipadala",
+  "save_channels": "I-save ang mga channel",
+  "kick_user": "Tanggalin ang user",
+  "back": "Bumalik",
+  "banner_image": "Banner image",
+  "change_banner": "Palitan ang banner",
+  "room_background": "Background ng kwarto",
+  "change_background": "Palitan ang background",
+  "clear_background": "I-clear ang background",
+  "edit_profile": "I-edit ang Profile",
+  "profile_photo": "Profile photo",
+  "nameplate_image": "Larawan ng nameplate",
+  "clear_nameplate": "I-clear ang nameplate",
+  "change_display_name": "Palitan ang display name",
+  "bio_label": "teksto",
+  "cancel": "Kanselahin",
+  "delete": "Tanggalin",
+  "room_admin": "Room admin",
+  "room_settings": "Mga setting ng kwarto",
+  "room_channels_empty": "Wala pang mga channel",
+  "room_roles_empty": "Wala pang mga role",
+  "roles_label": "Mga Papel",
+  "room_members_empty": "Wala pang miyembro",
+  "theme_personal": "Tema (personal)",
+  "enable_room_background": "Paganahin ang background ng kwarto",
+  "enable_chat_background": "Paganahin ang background ng chat",
+  "play_sample": "Subukan ang notipikasyon",
+  "delete_room": "Tanggalin ang kwarto",
+  "confirm_delete_room": "Sigurado ka bang tatanggalin ang kuwartong ito? Hindi na ito maibabalik.",
+  "deleted": "Natanggal",
+  "delete_failed": "Nabigo ang pagtanggal",
+  "saved": "Na-save",
+  "rooms_empty": "Wala pang mga kuwarto",
+  "no_room_selected": "Walang napiling kuwarto.",
+  "add": "Magdagdag",
+  "add_role": "Magdagdag ng role",
+  "add_channel_placeholder": "Bagong pangalan ng channel",
+  "create_role": "Gumawa ng role",
+  "create_role_placeholder": "Bagong pangalan ng role",
+  "select_role": "Pumili ng role",
+  "select_role_first": "Pumili muna ng role",
+  "you_label": "ikaw",
+  "remove_role": "Alisin ang role",
+  "show_all_roles": "Ipakita lahat ng role",
+  "no_roles_assigned": "Wala pang mga role",
+  "confirm_kick_user": "Tanggalin ang user",
+  "enter_uuid_prompt": "Ilagay ang user UUID",
+  "invite_sent": "Naipadala ang imbitasyon",
+  "invite_failed": "Nabigo ang paanyaya",
+  "zoom_label": "Zoom:",
+  "crop_and_upload": "I-crop at i-upload",
+  "upload_default": "I-upload ang default",
+  "crop_failed": "Nabigo ang pag-crop",
+  "icon_updated": "Na-update ang icon",
+  "icon_update_failed": "Nabigo ang pag-update ng icon",
+  "upload_failed": "Nabigo ang pag-upload",
+  "banner_updated": "Na-update ang banner",
+  "background_updated": "Na-update ang background",
+  "background_cleared": "Naalis ang background",
+  "clear_failed": "Nabigo ang pag-alis",
+  "channel_not_found": "Hindi nakita ang channel",
+  "channel_name_label": "Pangalan ng channel",
+  "channel_properties_title": "Mga katangian ng channel",
+  "channel_settings_hint": "Kapag binago ang pangalan ng channel, makikita ito ng lahat sa kuwarto.",
+  "channel_name_required": "Ilagay ang pangalan ng channel",
+  "channel_exists": "Umiiral na ang channel",
+  "remove_channel": "Alisin ang channel",
+  "role_name_label": "Pangalan ng role",
+  "role_properties_title": "Mga katangian ng role",
+  "role_settings_hint": "I-update ang pangalan ng role para manatiling organisado.",
+  "enter_role_name": "Ilagay ang pangalan ng role",
+  "role_color_label": "Kulay ng role",
+  "role_color_toggle": "Paganahin ang pasadyang kulay",
+  "clear_color": "I-clear ang kulay",
+  "role_exists": "Umiiral na ang role",
+  "role_already_assigned": "Naitalaga na ang role",
+  "messages": "Mga Mensahe",
+  "update_failed": "Hindi na-update",
+  "comments": "Mga komento",
+  "write_comment": "Sumulat ng komento",
+  "no_comments": "Wala pang mga komento",
+  "direct_messages": "Mga Direktang Mensahe",
+  "select_friend": "Piliin ang isang kaibigan para magsimula ng chat",
+  "customize_chat": "I-customize ang chat",
+  "customisation_panel": "Pagpapasadya",
+  "misc_panel": "Iba pa",
+  "hint_uuid": "Gumawa ng natatanging user ID.",
+  "hint_username": "Gumawa ng display name",
+  "hint_password": "Gumawa ng malakas na password",
+  "autoscroll": "Awtomatikong pag-scroll ng chat",
+  "show_friend_profile_in_direct_messages": "Ipakita ang profile ng kaibigan sa mga direktang mensahe",
+  "bio_text": "Bio text",
+  "photo_data": "Photo data URL o iwan nang blangko para panatilihin",
+  "message_button": "Mensahe",
+  "send_request": "Magpadala ng Friend Request",
+  "accept": "Tanggapin",
+  "decline": "Tanggi",
+  "your_uuid": "Ang iyong UUID:",
+  "upload_image": "Mag-upload ng larawan",
+  "publish": "I-publish",
+  "incoming": "Mga papasok na request",
+  "room_invites": "Mga paanyaya sa kuwarto",
+  "hint_channels": "gumawa ng mga channel gamit ang mga pangalan na pinaghiwalay ng kuwit (huwag gumamit ng spaces)",
+  "members_panel_default": "Ipakita ang members panel",
+  "always_show_navigation_bar": "Palaging ipakita ang navigation bar",
+  "post_blog": "Mag-post ng blog",
+  "from": "mula",
+  "play_sound_room": "Tunog ng notipikasyon para sa kuwartong ito",
+  "banner_notifications_room": "Mga banner na notipikasyon para sa kuwartong ito",
+  "notifications": "Mga notipikasyon",
+  "banner_notifications": "Mga banner na notipikasyon",
+  "sound_notifications_global": "Mga tunog ng notipikasyon (global)"
+  ,"notification_volume_label": "Lakas ng tunog ng notipikasyon"
+  ,"notification_volume_help": "Ayusin kung gaano kalakas ang tunog ng notipikasyon."
+  ,"upload_custom_sound": "Mag-upload ng sariling tunog"
+  ,"reset_sound_to_default": "Gamitin ang default na tunog"
+  ,"use_custom_font": "Gumamit ng custom na font"
+  ,"reset_font_to_default": "Ibalik ang default na font"
+  ,"current_sound": "Kasalukuyang tunog"
+  ,"default_sound_label": "Default na chime"
+  ,"custom_sound_uploaded": "Custom na tunog"
+  ,"custom_sound_help": "Mag-upload ng MP3, WAV, o OGG na audio para sa lahat ng notipikasyon."
+  ,"custom_sound_invalid_type": "Pumili ng audio file."
+  ,"custom_font_invalid_type": "Pumili ng .ttf na font file."
+  ,"uploading": "Nag-a-upload..."
+  ,"custom_sound_ready": "Na-upload ang custom na tunog. Huwag kalimutang i-save!"
+  ,"custom_font_ready": "Na-upload ang custom na font. Huwag kalimutang i-save!"
+  ,"sound_playback_failed": "Hindi mapatugtog ang tunog."
+  ,"notification_test_body": "Ito ay isang test notification"
+  ,"notification_permission_denied": "Tinanggihan ang pahintulot ng notification"
+  ,"notifications_not_supported": "Hindi sinusuportahan ng browser na ito ang notifications"
+  ,"someone": "Sino man"
+  ,"room": "Kuwarto"
+  ,"notification_friend_request_body": "nais maging kaibigan mo"
+  ,"notification_room_invite_body": "anyayahan kang sumali"
+  ,"password_too_short": "Dapat ang password ay hindi bababa sa 1 karakter"
+  ,"status_active_label": "aktibo"
+  ,"status_idle_label": "pahinga"
+  ,"status_dnd_label": "huwag istorbohin"
+  ,"status_offline_label": "offline"
+  ,"blog_notifications_label": "Abisuhan ako kapag may blog ang kaibigan"
+  ,"speed_dial_button": "Speed Dial"
+  ,"speed_dial_title": "Speed Dial"
+  ,"speed_dial_status_label": "Status"
+  ,"speed_dial_status_placeholder": "Maglagay ng mabilis na status"
+  ,"speed_dial_save_button": "I-save"
+  ,"saving_indicator": "Nagse-save..."
+  ,"message_deleted_trace": "Tinanggal ni {sender} ang mensahe"
+  ,"delete_message": "Tanggalin ang mensahe"
+  ,"delete_message_confirm": "Sigurado ka bang tatanggalin ang mensaheng ito?"
+  ,"message_contains_attachment": "May kalakip ang mensaheng ito."
+  ,"deleting": "Tinatanggal..."
+  ,"delete_blog_confirm": "Tanggalin ang blog na ito?"
+  ,"blog_delete_button": "Tanggalin ang blog"
+  ,"delete_blog_failed": "Hindi natanggal ang blog"
+  ,"edit_profile_button": "I-edit ang profile"
+  ,"edit_message": "I-edit ang mensahe"
+  ,"edit_message_title": "I-edit ang mensahe"
+  ,"edit_message_empty": "Hindi puwedeng walang laman ang mensahe."
+  ,"edit_message_failed": "Nabigo ang pag-edit ng mensahe."
+  ,"message_options": "Mga opsyon sa mensahe"
+  ,"friend_options": "Mga Opsyon sa Kaibigan"
+  ,"add_reaction": "Magdagdag ng reaksyon"
+  ,"copy": "Kopyahin"
+  ,"copy_uuid": "Kopyahin ang UUID"
+  ,"copied": "Nakopya"
+  ,"copy_failed": "Nabigo ang pagkopya"
+  ,"unfriend": "Alisin sa Kaibigan"
+  ,"reaction_failed": "Nabigo ang pag-update ng reaksyon"
+  ,"no_reactions": "Wala pang reaksyon"
+  ,"about_me": "Tungkol sa akin"
+  ,"no_friends": "Wala pang kaibigan"
+  ,"edited_label": "(na-edit)"
+  ,"reply": "Sumagot"
+  ,"replying_to": "Sumasagot kay"
+  ,"replying_to_short": "Sagot kay"
+  ,"original_message_missing": "Hindi pa na-load ang orihinal na mensahe."
+  ,"unknown_user": "Hindi kilalang user",
+  "emoji_category_recents": "Kamakailan",
+  "emoji_category_people": "Tao",
+  "emoji_category_nature": "Kalikasan",
+  "emoji_category_food": "Pagkain",
+  "emoji_category_activities": "Aktibidad",
+  "emoji_category_travel": "Paglalakbay",
+  "emoji_category_objects": "Bagay",
+  "emoji_category_symbols": "Mga Simbolo",
+  "emoji_category_flags": "Mga Watawat",
+  "emoji_recents_empty": "Wala pang kamakailang emoji"
+  ,
+  "loading": "Naglo-load...",
+  "loading_more_messages": "Naglo-load ng karagdagang mga mensahe",
+  "welcome_to_channel": "Maligayang pagdating sa # {channel}!"
+}
