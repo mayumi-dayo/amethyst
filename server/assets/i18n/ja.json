@@ -11,6 +11,7 @@
   "language": "言語",
   "incorrect_login": "UUIDまたはパスワードが違います",
   "please_login": "ログインしてください",
+  "open_image_in_new_tab": "画像を新しいタブで開く",
   "create": "作成",
   "created": "作成されました — ログインしてください",
   "display_color": "表示名の色",

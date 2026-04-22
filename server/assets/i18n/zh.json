@@ -11,6 +11,7 @@
   "language": "语言",
   "incorrect_login": "UUID/密码不正确",
   "please_login": "请登录",
+  "open_image_in_new_tab": "在新标签页中打开图片",
   "create": "创建",
   "created": "已创建 — 请登录",
   "display_color": "显示名字颜色（无效）",

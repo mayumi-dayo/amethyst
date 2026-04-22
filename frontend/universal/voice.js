@@ -41,22 +41,19 @@ export function initVoice({
 	let appConfigPromise = null;
 	const voiceChannelParticipants = new Map();
 	const VOICE_TOKEN_BUFFER_MS = 5000;
-	const VOICE_CHUNK_INTERVAL_MS = 750;
+	const VOICE_CHUNK_INTERVAL_MS = 250;
+	const VOICE_RECORDER_AUDIO_BITS_PER_SECOND = 128000;
 	const VOICE_DEVICE_ID_KEY = 'voice:inputDeviceId';
 	const VOICE_DEVICE_LABEL_KEY = 'voice:inputDeviceLabel';
-	const incomingVoiceCtx = (typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext))
-		? new (window.AudioContext || window.webkitAudioContext)()
-		: null;
-	const incomingPlaybackCursors = {};
-	const supportsVoiceMediaSource = typeof window !== 'undefined' && typeof window.MediaSource !== 'undefined';
-	const voiceMediaSourceEntries = new Map();
-	const VOICE_MEDIA_IDLE_MS = 15000;
-	const VOICE_MEDIA_MIME_CANDIDATES = [
+	const VOICE_PLAYBACK_IDLE_MS = 15000;
+	const voicePlaybackEntries = new Map();
+	const VOICE_RECORDER_MIME_CANDIDATES = [
+		'audio/mp4;codecs=mp4a.40.2',
+		'audio/mp4',
 		'audio/webm;codecs=opus',
 		'audio/webm',
 		'audio/ogg;codecs=opus'
 	];
-	let voiceMediaSourceDisabled = false;
 
 	function parseAppConfig(text){
 		const result = {};
@@ -394,10 +391,12 @@ export function initVoice({
 			});
 			ws.addEventListener('close', ()=>{
 				voiceState.ready = false;
+				voiceState.socket = null;
 				handleVoiceDisconnect();
 				cleanup();
 			});
 			ws.addEventListener('error', (err)=>{
+				voiceState.socket = null;
 				cleanup();
 				reject(err);
 			});
@@ -410,6 +409,8 @@ export function initVoice({
 			voiceState.joined = false;
 			stopVoiceRecorder();
 		}
+		voiceState.participants = [];
+		setVoiceChannelParticipants(voiceState.currentRoomId, voiceState.currentChannelId, []);
 		updateVoiceStatus('Voice disconnected');
 		refreshVoiceControls();
 	}
@@ -706,13 +707,7 @@ export function initVoice({
 	function toggleVoiceMute(){
 		if(!voiceState.joined) return;
 		voiceState.muted = !voiceState.muted;
-		if(voiceState.mediaRecorder){
-			if(voiceState.muted && voiceState.mediaRecorder.state === 'recording' && typeof voiceState.mediaRecorder.pause === 'function'){
-				try{ voiceState.mediaRecorder.pause(); }catch(e){}
-			}else if(!voiceState.muted && voiceState.mediaRecorder.state === 'paused' && typeof voiceState.mediaRecorder.resume === 'function'){
-				try{ voiceState.mediaRecorder.resume(); }catch(e){}
-			}
-		}
+		applyVoiceMuteToStreamTracks();
 		updateVoiceMuteButton();
 		sendVoiceMuteState();
 	}
@@ -753,23 +748,45 @@ export function initVoice({
 		}
 	}
 
+	function pickVoiceRecorderOptions(){
+		if(typeof MediaRecorder === 'undefined') return null;
+		const options = { audioBitsPerSecond: VOICE_RECORDER_AUDIO_BITS_PER_SECOND };
+		if(typeof MediaRecorder.isTypeSupported === 'function'){
+			for(const candidate of VOICE_RECORDER_MIME_CANDIDATES){
+				try{
+					if(candidate && MediaRecorder.isTypeSupported(candidate)){
+						options.mimeType = candidate;
+						break;
+					}
+				}catch(e){}
+			}
+		}
+		return options;
+	}
+
+	function applyVoiceMuteToStreamTracks(){
+		if(!voiceState.mediaStream) return;
+		const enabled = !voiceState.muted;
+		try{
+			voiceState.mediaStream.getAudioTracks().forEach(track=>{
+				track.enabled = enabled;
+			});
+		}catch(e){}
+	}
+
 	async function startVoiceRecorder(){
 		if(voiceState.mediaRecorder) return;
 		const stream = await acquireVoiceStream();
 		voiceState.mediaStream = stream;
-		const options = {};
-		try{
-			if(typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('audio/webm;codecs=opus')){
-				options.mimeType = 'audio/webm;codecs=opus';
-			}
-		}catch(e){ }
-		const recorder = typeof MediaRecorder !== 'undefined'
-			? new MediaRecorder(stream, options.mimeType ? { mimeType: options.mimeType } : undefined)
-			: null;
+		const options = pickVoiceRecorderOptions();
+		const recorder = options ? new MediaRecorder(stream, options) : null;
 		if(!recorder){
+			try{ stream.getTracks().forEach(track=> track.stop()); }catch(e){}
+			voiceState.mediaStream = null;
 			throw new Error('media-recorder-missing');
 		}
 		voiceState.mediaRecorder = recorder;
+		applyVoiceMuteToStreamTracks();
 		recorder.addEventListener('dataavailable', async (ev)=>{
 			if(!ev.data || !ev.data.size || voiceState.muted) return;
 			try{
@@ -783,13 +800,6 @@ export function initVoice({
 			voiceState.mediaRecorder = null;
 		});
 		recorder.start(VOICE_CHUNK_INTERVAL_MS);
-		if(voiceState.muted){
-			setTimeout(()=>{
-				if(voiceState.mediaRecorder === recorder && typeof recorder.pause === 'function' && recorder.state === 'recording'){
-					try{ recorder.pause(); }catch(e){}
-				}
-			}, 0);
-		}
 	}
 
 	async function restartVoiceRecorderWithNewDevice(){
@@ -838,188 +848,127 @@ export function initVoice({
 		return value;
 	}
 
-	function pickVoiceMediaMime(preferred){
-		if(!supportsVoiceMediaSource || typeof window.MediaSource === 'undefined' || typeof window.MediaSource.isTypeSupported !== 'function'){
-			return preferred || null;
-		}
-		if(preferred && window.MediaSource.isTypeSupported(preferred)) return preferred;
-		for(const candidate of VOICE_MEDIA_MIME_CANDIDATES){
-			if(window.MediaSource.isTypeSupported(candidate)) return candidate;
-		}
-		return preferred || null;
+	function pruneIncomingPlaybackCursors(entries){
+		const keep = new Set((entries || []).map(entry=> normalizeVoiceUserId(entry?.userId)));
+		voicePlaybackEntries.forEach((entry, key)=>{
+			if(!keep.has(key)){
+				cleanupVoicePlaybackEntry(key);
+			}
+		});
 	}
 
-	function ensureVoiceMediaEntry(userId, mimeType){
-		if(!supportsVoiceMediaSource || voiceMediaSourceDisabled || typeof document === 'undefined') return null;
+	function ensureVoicePlaybackEntry(userId){
 		const normalized = normalizeVoiceUserId(userId);
-		if(voiceMediaSourceEntries.has(normalized)) return voiceMediaSourceEntries.get(normalized);
-		try{
-			const mediaSource = new MediaSource();
-			const audioEl = document.createElement('audio');
-			audioEl.autoplay = true;
-			audioEl.controls = false;
-			audioEl.muted = false;
-			audioEl.playsInline = true;
-			audioEl.style.display = 'none';
-			audioEl.dataset.voiceUserId = normalized;
-			audioEl.setAttribute('data-role', 'voice-stream');
-			const entry = {
-				userId: normalized,
-				audio: audioEl,
-				mediaSource,
-				sourceBuffer: null,
-				queue: [],
-				mimeType: mimeType || null,
-				initError: false,
-				url: null,
-				updateHandler: null,
-				cleanupTimer: null
-			};
-			entry.url = URL.createObjectURL(mediaSource);
-			audioEl.src = entry.url;
-			document.body.appendChild(audioEl);
-			const handleSourceOpen = ()=>{
-				if(entry.initError || mediaSource.readyState !== 'open' || entry.sourceBuffer) return;
-				const selectedMime = pickVoiceMediaMime(entry.mimeType);
-				if(!selectedMime){
-					entry.initError = true;
-					cleanupVoiceMediaEntry(normalized);
-					return;
-				}
-				try{
-					const buffer = mediaSource.addSourceBuffer(selectedMime);
-					buffer.mode = 'sequence';
-					entry.sourceBuffer = buffer;
-					entry.updateHandler = ()=> drainVoiceMediaQueue(entry);
-					buffer.addEventListener('updateend', entry.updateHandler);
-					buffer.addEventListener('error', ()=>{
-						entry.initError = true;
-						cleanupVoiceMediaEntry(normalized);
-					});
-					drainVoiceMediaQueue(entry);
-				}catch(err){
-					console.warn('voice media source buffer failed', err);
-					entry.initError = true;
-					cleanupVoiceMediaEntry(normalized);
-				}
-			};
-			mediaSource.addEventListener('sourceopen', handleSourceOpen);
-			mediaSource.addEventListener('error', ()=>{
-				entry.initError = true;
-				cleanupVoiceMediaEntry(normalized);
-			});
-			audioEl.play().catch(()=>{});
-			voiceMediaSourceEntries.set(normalized, entry);
-			return entry;
-		}catch(err){
-			console.warn('voice media source unavailable', err);
-			voiceMediaSourceDisabled = true;
-			return null;
-		}
+		if(voicePlaybackEntries.has(normalized)) return voicePlaybackEntries.get(normalized);
+		const audioEl = document.createElement('audio');
+		audioEl.autoplay = false;
+		audioEl.controls = false;
+		audioEl.muted = false;
+		audioEl.playsInline = true;
+		audioEl.preload = 'auto';
+		audioEl.style.display = 'none';
+		audioEl.dataset.voiceUserId = normalized;
+		audioEl.setAttribute('data-role', 'voice-stream');
+		const entry = {
+			userId: normalized,
+			audio: audioEl,
+			queue: [],
+			currentUrl: '',
+			playing: false,
+			cleanupTimer: null
+		};
+		const finishPlayback = ()=>{
+			if(entry.currentUrl){
+				try{ URL.revokeObjectURL(entry.currentUrl); }catch(e){}
+				entry.currentUrl = '';
+			}
+			entry.playing = false;
+			audioEl.removeAttribute('src');
+			audioEl.load();
+			if(entry.queue.length){
+				playNextVoicePlayback(entry);
+				return;
+			}
+			scheduleVoicePlaybackCleanup(entry);
+		};
+		audioEl.addEventListener('ended', finishPlayback);
+		audioEl.addEventListener('error', finishPlayback);
+		document.body.appendChild(audioEl);
+		voicePlaybackEntries.set(normalized, entry);
+		return entry;
 	}
 
-	function drainVoiceMediaQueue(entry){
-		if(!entry || entry.initError) return;
-		if(!entry.sourceBuffer){
-			if(entry.cleanupTimer){
-				clearTimeout(entry.cleanupTimer);
-				entry.cleanupTimer = null;
-			}
-			return;
+	function scheduleVoicePlaybackCleanup(entry){
+		if(!entry) return;
+		if(entry.cleanupTimer){
+			clearTimeout(entry.cleanupTimer);
 		}
-		if(!entry.queue.length){
-			if(!entry.cleanupTimer){
-				entry.cleanupTimer = setTimeout(()=>{
-					cleanupVoiceMediaEntry(entry.userId);
-				}, VOICE_MEDIA_IDLE_MS);
-			}
-			return;
-		}
-		if(entry.mediaSource.readyState !== 'open' || entry.sourceBuffer.updating) return;
-		const chunk = entry.queue.shift();
-		if(!chunk) return;
-		try{
-			entry.sourceBuffer.appendBuffer(chunk);
-		}catch(err){
-			console.warn('voice appendBuffer failed', err);
-			entry.initError = true;
-			cleanupVoiceMediaEntry(entry.userId);
-		}
+		entry.cleanupTimer = setTimeout(()=>{
+			cleanupVoicePlaybackEntry(entry.userId);
+		}, VOICE_PLAYBACK_IDLE_MS);
 	}
 
-	function queueVoiceMediaChunk(userId, arrayBuffer, mimeType){
-		if(!supportsVoiceMediaSource || voiceMediaSourceDisabled) return false;
-		const entry = ensureVoiceMediaEntry(userId, mimeType);
-		if(!entry || entry.initError) return false;
+	function playNextVoicePlayback(entry){
+		if(!entry || entry.playing || !entry.queue.length) return;
 		if(entry.cleanupTimer){
 			clearTimeout(entry.cleanupTimer);
 			entry.cleanupTimer = null;
 		}
-		const copy = arrayBuffer.slice(0);
-		entry.queue.push(copy);
-		drainVoiceMediaQueue(entry);
-		return true;
+		const next = entry.queue.shift();
+		if(!next) return;
+		entry.playing = true;
+		entry.currentUrl = next.url;
+		entry.audio.src = next.url;
+		entry.audio.currentTime = 0;
+		const playPromise = entry.audio.play();
+		if(playPromise && typeof playPromise.catch === 'function'){
+			playPromise.catch(err=>{
+				console.warn('voice playback blocked', err);
+				try{ entry.audio.pause(); }catch(e){}
+				entry.playing = false;
+				if(entry.currentUrl){
+					try{ URL.revokeObjectURL(entry.currentUrl); }catch(e){}
+					entry.currentUrl = '';
+				}
+				scheduleVoicePlaybackCleanup(entry);
+			});
+		}
 	}
 
-	function cleanupVoiceMediaEntry(userId){
+	function cleanupVoicePlaybackEntry(userId){
 		const normalized = normalizeVoiceUserId(userId);
-		const entry = voiceMediaSourceEntries.get(normalized);
+		const entry = voicePlaybackEntries.get(normalized);
 		if(!entry) return;
-		voiceMediaSourceEntries.delete(normalized);
+		voicePlaybackEntries.delete(normalized);
 		if(entry.cleanupTimer){
 			clearTimeout(entry.cleanupTimer);
 		}
-		try{
-			if(entry.sourceBuffer){
-				if(entry.updateHandler){
-					entry.sourceBuffer.removeEventListener('updateend', entry.updateHandler);
-				}
-				if(entry.sourceBuffer.updating){
-					try{ entry.sourceBuffer.abort(); }catch(e){}
-				}
+		if(entry.currentUrl){
+			try{ URL.revokeObjectURL(entry.currentUrl); }catch(e){}
+		}
+		entry.queue.forEach(item=>{
+			if(item?.url){
+				try{ URL.revokeObjectURL(item.url); }catch(e){}
 			}
-		}catch(e){ }
-		try{
-			if(entry.mediaSource && entry.mediaSource.readyState === 'open'){
-				try{ entry.mediaSource.endOfStream(); }catch(e){}
-			}
-		}catch(e){ }
-		if(entry.audio){
-			try{ entry.audio.pause(); }catch(e){}
-			if(entry.audio.src){
-				try{ URL.revokeObjectURL(entry.audio.src); }catch(e){}
-			}
-			if(entry.audio.parentNode){
-				try{ entry.audio.parentNode.removeChild(entry.audio); }catch(e){}
-			}
+		});
+		entry.queue = [];
+		try{ entry.audio.pause(); }catch(e){}
+		entry.audio.removeAttribute('src');
+		entry.audio.load();
+		if(entry.audio.parentNode){
+			try{ entry.audio.parentNode.removeChild(entry.audio); }catch(e){}
 		}
 	}
 
-	function cleanupStaleVoiceMediaEntries(keepSet){
-		voiceMediaSourceEntries.forEach((entry, key)=>{
-			if(!keepSet.has(key)){
-				cleanupVoiceMediaEntry(key);
-			}
-		});
-	}
-
-	function scheduleIncomingPlayback(userId, decodedBuffer){
-		if(!incomingVoiceCtx || !decodedBuffer) return;
-		const normalizedUser = normalizeVoiceUserId(userId);
-		const startAt = incomingVoiceCtx.currentTime + 0.05;
-		const source = incomingVoiceCtx.createBufferSource();
-		source.buffer = decodedBuffer;
-		source.connect(incomingVoiceCtx.destination);
-		source.start(startAt);
-		incomingPlaybackCursors[normalizedUser] = startAt + decodedBuffer.duration;
-	}
-
-	function pruneIncomingPlaybackCursors(entries){
-		const keep = new Set((entries || []).map(entry=> normalizeVoiceUserId(entry?.userId)));
-		Object.keys(incomingPlaybackCursors).forEach(uuid=>{
-			if(uuid && !keep.has(uuid)) delete incomingPlaybackCursors[uuid];
-		});
-		cleanupStaleVoiceMediaEntries(keep);
+	function queueIncomingVoicePlayback(userId, arrayBuffer, mimeType){
+		const entry = ensureVoicePlaybackEntry(userId);
+		if(!entry) return false;
+		const type = (typeof mimeType === 'string' && mimeType.trim()) ? mimeType.trim() : 'audio/webm;codecs=opus';
+		const blob = new Blob([arrayBuffer.slice(0)], { type });
+		const url = URL.createObjectURL(blob);
+		entry.queue.push({ url });
+		playNextVoicePlayback(entry);
+		return true;
 	}
 
 	function playIncomingVoiceChunk(payload){
@@ -1027,43 +976,8 @@ export function initVoice({
 		if(payload.userId) markVoiceParticipantSpeaking(payload.userId);
 		try{
 			const buffer = base64ToArrayBuffer(payload.chunk);
-			if(queueVoiceMediaChunk(payload.userId, buffer, payload.mimeType)){
-				return;
-			}
-			if(incomingVoiceCtx){
-				if(incomingVoiceCtx.state !== 'running'){
-					incomingVoiceCtx.resume().catch(()=>{});
-				}
-				const decodeResult = incomingVoiceCtx.decodeAudioData(buffer.slice(0));
-				if(decodeResult && typeof decodeResult.then === 'function'){
-					decodeResult.then(decoded=>{
-						scheduleIncomingPlayback(payload.userId, decoded);
-					}).catch(err=>{
-						console.warn('voice decode failed', err);
-						playIncomingVoiceAudioFallback(buffer, payload.mimeType);
-					});
-				}else{
-					incomingVoiceCtx.decodeAudioData(buffer.slice(0), decoded=>{
-						scheduleIncomingPlayback(payload.userId, decoded);
-					}, err=>{
-						console.warn('voice decode failed', err);
-						playIncomingVoiceAudioFallback(buffer, payload.mimeType);
-					});
-				}
-				return;
-			}
-			playIncomingVoiceAudioFallback(buffer, payload.mimeType);
+			queueIncomingVoicePlayback(payload.userId, buffer, payload.mimeType);
 		}catch(e){ console.warn('voice playback failed', e); }
-	}
-
-	function playIncomingVoiceAudioFallback(buffer, mimeType){
-		const type = mimeType || 'audio/webm;codecs=opus';
-		const blob = new Blob([buffer], { type });
-		const url = URL.createObjectURL(blob);
-		const audio = new Audio(url);
-		audio.play().catch(()=>{}).finally(()=>{
-			setTimeout(()=> URL.revokeObjectURL(url), 4000);
-		});
 	}
 
 	function blobToBase64(blob){

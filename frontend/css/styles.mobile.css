@@ -38,7 +38,7 @@ body.mobile-app .chat-history,body.mobile-app .blog-comments-history{flex:1 1 au
 body.mobile-app .input-panel,body.mobile-app .blog-comments-input{flex:0 0 auto;position:static;bottom:auto;z-index:auto;min-width:0;width:100%}
 body.mobile-app .chat-input-row{width:100%;min-width:0;display:flex;align-items:flex-end}
 body.mobile-app .chat-input-row textarea{min-width:0;width:auto}
-body.mobile-app .msg-action-panel{display:none !important}
+body.mobile-app .message .msg-action-panel{display:none !important}
 body.mobile-app .mobile-messages-list-pane{display:flex}
 body.mobile-app .mobile-messages-list-pane .messages-side{width:100%;min-width:0;flex:1 1 auto;border-right-width:0}
 body.mobile-app .mobile-messages-list-pane .messages-side .rooms-list,

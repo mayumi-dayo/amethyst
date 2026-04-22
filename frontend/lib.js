@@ -154,6 +154,7 @@ const MAX_RECENT_MESSAGES = 5000;
 const MESSAGE_PREFIX = 'messages:';
 const API_PREFIX = 'api:';
 const SERVICE_WORKER_URL = '/sw.js';
+const APP_CONF_URL = '/app.conf';
 
 const API_CACHE_POLICIES = [
   { test: /^\/me$/, ttlMs: 0, networkFirst: true },
@@ -166,6 +167,48 @@ const API_CACHE_POLICIES = [
 ];
 
 let dbPromise = null;
+let runtimeConfigPromise = null;
+
+function parseRuntimeConfig(text){
+  const out = {};
+  if(typeof text !== 'string') return out;
+  text.split(/\r?\n/).forEach(line=>{
+    const trimmed = line.trim();
+    if(!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) return;
+    const separatorIndex = trimmed.indexOf('=');
+    if(separatorIndex === -1) return;
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const value = trimmed.slice(separatorIndex + 1).trim();
+    if(key) out[key] = value;
+  });
+  return out;
+}
+
+async function loadRuntimeConfig(){
+  if(runtimeConfigPromise) return runtimeConfigPromise;
+  runtimeConfigPromise = (typeof fetch !== 'function'
+    ? Promise.resolve({})
+    : fetch(APP_CONF_URL, { cache: 'no-store' })
+      .then(resp=> resp.ok ? resp.text() : '')
+      .then(raw=> parseRuntimeConfig(raw))
+      .catch(()=>({}))
+  );
+  return runtimeConfigPromise;
+}
+
+function parseBooleanSetting(value, fallback){
+  if(value === undefined || value === null || value === '') return fallback;
+  if(typeof value === 'boolean') return value;
+  const normalized = String(value).trim().toLowerCase();
+  if(['1','true','yes','on'].includes(normalized)) return true;
+  if(['0','false','no','off'].includes(normalized)) return false;
+  return fallback;
+}
+
+async function isClientCacheDataEnabled(){
+  const config = await loadRuntimeConfig();
+  return parseBooleanSetting(config.client_cache_data, true);
+}
 
 function cloneValue(value){
   if(typeof structuredClone === 'function') return structuredClone(value);
@@ -208,6 +251,7 @@ function openDb(){
 }
 
 async function getEntry(key){
+  if(!(await isClientCacheDataEnabled())) return null;
   const db = await openDb();
   if(!db) return null;
   const tx = db.transaction(STORE_NAME, 'readonly');
@@ -217,6 +261,7 @@ async function getEntry(key){
 }
 
 async function getAllEntries(){
+  if(!(await isClientCacheDataEnabled())) return [];
   const db = await openDb();
   if(!db) return [];
   const tx = db.transaction(STORE_NAME, 'readonly');
@@ -226,6 +271,7 @@ async function getAllEntries(){
 }
 
 async function putEntry(key, value, kind){
+  if(!(await isClientCacheDataEnabled())) return;
   const db = await openDb();
   if(!db) return;
   let serialized = '';
@@ -242,6 +288,7 @@ async function putEntry(key, value, kind){
 }
 
 async function touchEntry(key, entry){
+  if(!(await isClientCacheDataEnabled())) return;
   const db = await openDb();
   if(!db || !entry) return;
   const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -251,6 +298,7 @@ async function touchEntry(key, entry){
 }
 
 async function deleteByPrefix(prefix){
+  if(!(await isClientCacheDataEnabled())) return;
   const db = await openDb();
   if(!db) return;
   const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -265,6 +313,7 @@ async function deleteByPrefix(prefix){
 }
 
 async function pruneCache(){
+  if(!(await isClientCacheDataEnabled())) return;
   const entries = await getAllEntries();
   let totalBytes = entries.reduce((sum, entry)=> sum + (entry?.sizeBytes || 0), 0);
   if(totalBytes <= MAX_CACHE_BYTES) return;
@@ -302,8 +351,9 @@ async function fetchJson(url, method, headers, body){
 }
 
 export async function fetchJsonWithLocalCache({ apiBase = API, path, method = 'GET', headers = {}, body, isForm = false, scope = 'anon' }){
+  const clientCacheDataEnabled = await isClientCacheDataEnabled();
   const normalizedMethod = String(method || 'GET').toUpperCase();
-  const cachePolicy = getApiPolicy(path, normalizedMethod);
+  const cachePolicy = clientCacheDataEnabled ? getApiPolicy(path, normalizedMethod) : null;
   const cacheScope = normalizeScope(scope);
   const cacheKey = cachePolicy ? `${API_PREFIX}${cacheScope}:${path}` : '';
   const cacheEntry = cacheKey ? await getEntry(cacheKey) : null;
@@ -334,6 +384,7 @@ export async function fetchJsonWithLocalCache({ apiBase = API, path, method = 'G
 }
 
 export async function loadRecentMessages(scope){
+  if(!(await isClientCacheDataEnabled())) return null;
   const key = `${MESSAGE_PREFIX}${normalizeScope(scope)}`;
   const entry = await getEntry(key);
   if(!entry || !Array.isArray(entry.value)) return null;
@@ -342,6 +393,7 @@ export async function loadRecentMessages(scope){
 }
 
 export async function saveRecentMessages(scope, messages){
+  if(!(await isClientCacheDataEnabled())) return;
   if(!Array.isArray(messages)) return;
   const trimmed = messages.slice(-MAX_RECENT_MESSAGES);
   const key = `${MESSAGE_PREFIX}${normalizeScope(scope)}`;
@@ -352,7 +404,25 @@ export function registerLayoutServiceWorker(){
   if(typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if(!window.isSecureContext && !isLocalhost) return;
-  window.addEventListener('load', ()=>{
+  window.addEventListener('load', async ()=>{
+    const clientCacheDataEnabled = await isClientCacheDataEnabled();
+    if(!clientCacheDataEnabled){
+      try{
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(registrations.map(registration=> registration.unregister()));
+      }catch(err){
+        console.warn('Service worker unregister failed', err);
+      }
+      if(typeof caches !== 'undefined' && typeof caches.keys === 'function'){
+        try{
+          const keys = await caches.keys();
+          await Promise.all(keys.map(key=> caches.delete(key)));
+        }catch(err){
+          console.warn('Client cache cleanup failed', err);
+        }
+      }
+      return;
+    }
     navigator.serviceWorker.register(SERVICE_WORKER_URL).catch(err=>{
       console.warn('Service worker registration failed', err);
     });

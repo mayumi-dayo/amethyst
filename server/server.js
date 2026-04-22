@@ -215,6 +215,7 @@ const VOICE_SERVER_URL = getStringConfigValue(process.env.VOICE_SERVER_URL, SERV
 const VOICE_SERVER_SECRET = process.env.VOICE_SERVER_SECRET || SERVER_CONF.voice_server_secret || 'matcha-voice-secret';
 const VOICE_TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, SERVER_CONF.voice_token_ttl_ms, 60 * 1000);
 const VOICE_BRIDGE_RETRY_MS = getNumberConfigValue(process.env.VOICE_BRIDGE_RETRY_MS, SERVER_CONF.voice_bridge_retry_ms, 5000);
+const CLIENT_CACHE_DATA = getBooleanConfigValue(process.env.CLIENT_CACHE_DATA, SERVER_CONF.client_cache_data) ?? true;
 const VOICE_BRIDGE_SOCKET_OPTIONS = buildVoiceBridgeSocketOptions(VOICE_SERVER_URL, {
   caPath: VOICE_SERVER_CA_PATH,
   rejectUnauthorized: VOICE_SERVER_REJECT_UNAUTHORIZED === null ? undefined : VOICE_SERVER_REJECT_UNAUTHORIZED
@@ -650,6 +651,19 @@ app.use(express.static(FRONTEND_DIR));
 app.use('/assets', express.static(ASSETS_DIR));
 app.use('/import', express.static(path.join(ASSETS_DIR, 'import')));
 app.use('/i18n', express.static(path.join(ASSETS_DIR, 'i18n')));
+app.get('/app.conf', (req, res)=>{
+  let raw = '';
+  try{
+    raw = fs.readFileSync(path.join(ASSETS_DIR, 'app.conf'), 'utf8');
+  }catch(e){
+    raw = '';
+  }
+  const trimmed = raw.replace(/\s+$/, '');
+  const suffix = `${trimmed ? '\n' : ''}client_cache_data=${CLIENT_CACHE_DATA ? 'true' : 'false'}\n`;
+  res.type('text/plain');
+  res.set('Cache-Control', 'no-store');
+  res.send(`${trimmed}${suffix}`);
+});
 app.get('/sw.js', (req, res)=>{
   res.sendFile(path.join(ASSETS_DIR, 'sw.js'));
 });

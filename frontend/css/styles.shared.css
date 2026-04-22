@@ -682,3 +682,14 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .voice-popup.voice-popup-fullscreen .voice-popup-header{cursor:default}
 .voice-popup.voice-popup-fullscreen .voice-popup-body{padding-bottom:130px}
 .voice-popup.voice-popup-fullscreen .voice-floating-panel{bottom:10px}
+
+body.image-viewer-open{overflow:hidden}
+.image-viewer-overlay{position:fixed;inset:0;display:none;background:rgba(0,0,0,0.86);z-index:450;overflow:hidden;touch-action:none}
+.image-viewer-overlay.visible{display:block}
+.image-viewer-controls{position:fixed;top:16px;left:16px;display:flex;gap:4px;align-items:center;padding:6px;border:2px solid var(--border);background:var(--surface2);box-shadow:0 8px 20px rgba(0,0,0,0.35);z-index:451}
+.image-viewer-controls .btn{border-radius:0}
+.image-viewer-controls .voice-popup-close{font-weight:700;min-width:36px}
+.image-viewer-open-tab{white-space:nowrap}
+.image-viewer-stage{position:absolute;inset:0;overflow:hidden;cursor:grab;touch-action:none}
+.image-viewer-stage.is-dragging{cursor:grabbing}
+.image-viewer-image{position:absolute;top:0;left:0;max-width:none;max-height:none;transform-origin:0 0;will-change:transform;user-select:none;-webkit-user-drag:none;touch-action:none;box-shadow:0 10px 24px rgba(0,0,0,0.4)}

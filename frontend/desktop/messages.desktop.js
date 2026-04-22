@@ -300,7 +300,7 @@ export async function renderMessagesPage(el){
     : '';
   const dmHeaderHtml = selected ? `
         <div class="dm-header-row">
-          <div id="dm-header" class="friend dm-header" data-uuid="${escapeHtml(selected)}" data-presence-uuid="${escapeHtml(selected)}" role="button" tabindex="0" style="cursor:pointer">
+          <div id="dm-header" class="friend dm-header" data-uuid="${escapeHtml(selected)}" data-presence-uuid="${escapeHtml(selected)}" data-mini-profile-click-disabled="1">
             <img class="avatar" src="${escapeHtml(selectedFriend?.profile?.photo || '/import/defaultProfile.jpg')}"/>
             <div class="friend-meta">
               <span class="friend-name">${escapeHtml(selectedFriend?.name || selected)}</span>
@@ -316,7 +316,7 @@ export async function renderMessagesPage(el){
       <div class="side-panel messages-side">
   <div style="font-weight:bold">${t('direct_messages')}</div>
     <div class="rooms-list">
-  ${(sortedFriends.map(f=>`<div class="friend" data-uuid="${escapeHtml(f)}"><img class="avatar" src="/import/defaultProfile.jpg"/><div class="friend-meta"><span class="friend-name">${escapeHtml(f)}</span><span class="friend-status"></span></div></div>`).join(''))}
+  ${(sortedFriends.map(f=>`<div class="friend" data-uuid="${escapeHtml(f)}" data-mini-profile-click-disabled="1"><img class="avatar" src="/import/defaultProfile.jpg"/><div class="friend-meta"><span class="friend-name">${escapeHtml(f)}</span><span class="friend-status"></span></div></div>`).join(''))}
         </div>
       </div>
       <div class="right-panel">
@@ -379,11 +379,6 @@ export async function renderMessagesPage(el){
     const header = qs('#dm-header');
     if(header){
       applyFriendNameplate(header, selectedFriend);
-      const gotoProfile = ()=>{
-        openUserProfilePopup(selected);
-      };
-      header.addEventListener('click', (ev)=>{ ev.stopPropagation(); gotoProfile(); });
-      header.addEventListener('keydown', (ev)=>{ if(ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); gotoProfile(); } });
     }
     const customizeBtn = qs('#dm-customize-btn');
     if(customizeBtn){

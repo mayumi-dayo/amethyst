@@ -11,6 +11,7 @@
   "language": "Language",
   "incorrect_login": "incorrect uuid/password",
   "please_login": "Please login",
+  "open_image_in_new_tab": "Open image in new tab",
   "create": "Create",
   "created": "created — please login",
   "display_color": "Display name colour (DOES NOT WORK)",
