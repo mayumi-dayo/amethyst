@@ -1,3 +1,8 @@
+import {
+	transitionMobileBottomSheetIntoView,
+	transitionMobileBottomSheetOutOfView
+} from '/mobile/animationcontroller.mobile.js';
+
 const speedDialUi = {
 	button: null,
 	popup: null,
@@ -21,7 +26,8 @@ const speedDialUi = {
 	deviceList: null,
 	deviceBackBtn: null,
 	voiceSection: null,
-	devicePickerActive: false
+	devicePickerActive: false,
+	animationToken: 0
 };
 
 const speedDialDeps = {
@@ -183,7 +189,7 @@ function ensureSpeedDialModal(){
 	return true;
 }
 
-function openSpeedDial(){
+async function openSpeedDial(){
 	if(!speedDialUi.popup || !speedDialUi.button) return;
 	const state = getState();
 	if(!state?.user){
@@ -203,12 +209,22 @@ function openSpeedDial(){
 	speedDialUi.popup.setAttribute('aria-modal','true');
 	speedDialUi.button.setAttribute('aria-expanded','true');
 	speedDialUi.open = true;
+	const animationToken = ++speedDialUi.animationToken;
 	setSpeedDialFeedback('');
 	updateSpeedDialVoiceUi();
+	await transitionMobileBottomSheetIntoView(speedDialUi.modalBackdrop, speedDialUi.popup);
+	if(animationToken !== speedDialUi.animationToken || !speedDialUi.open) return;
 }
 
-export function closeSpeedDial(focusButton=false){
+export async function closeSpeedDial(focusButton=false){
 	if(!speedDialUi.popup) return;
+	const wasOpen = speedDialUi.open || !speedDialUi.popup.hidden || (speedDialUi.modalBackdrop && !speedDialUi.modalBackdrop.hidden);
+	const animationToken = ++speedDialUi.animationToken;
+	speedDialUi.open = false;
+	if(wasOpen){
+		await transitionMobileBottomSheetOutOfView(speedDialUi.modalBackdrop, speedDialUi.popup);
+		if(animationToken !== speedDialUi.animationToken) return;
+	}
 	if(speedDialUi.modalBackdrop) speedDialUi.modalBackdrop.hidden = true;
 	speedDialUi.popup.hidden = true;
 	speedDialUi.popup.classList.remove('speed-dial-mobile-popup');
@@ -217,7 +233,6 @@ export function closeSpeedDial(focusButton=false){
 	speedDialUi.button?.setAttribute('aria-expanded','false');
 	if(focusButton) speedDialUi.button?.focus();
 	setSpeedDialFeedback('');
-	speedDialUi.open = false;
 	hideSpeedDialDevicePicker({ force:true });
 }
 

@@ -211,6 +211,7 @@ export async function renderMessagesPage(el){
     emitActivity,
     clearMobileMessagesTransitionTimer,
     setMobileMessagesView,
+    openUserProfilePopup,
     setFriendStatusText,
     applyFriendNameplate,
     updateDmFriendUnreadBadges,
@@ -355,9 +356,7 @@ export async function renderMessagesPage(el){
     if(header){
       applyFriendNameplate(header, selectedFriend);
       const gotoProfile = ()=>{
-        try{ sessionStorage.setItem('profile_back', '#messages'); }catch(e){}
-        location.hash = '#user-' + encodeURIComponent(selected);
-        renderRoute();
+        openUserProfilePopup(selected);
       };
       header.addEventListener('click', (ev)=>{ ev.stopPropagation(); gotoProfile(); });
       header.addEventListener('keydown', (ev)=>{ if(ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); gotoProfile(); } });

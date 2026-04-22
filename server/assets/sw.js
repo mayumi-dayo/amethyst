@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amethyst-shell-v20260420e';
+const CACHE_NAME = 'amethyst-shell-v20260422d';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -6,8 +6,9 @@ const APP_SHELL = [
   '/css/styles.shared.css',
   '/css/styles.desktop.css',
   '/css/styles.mobile.css',
-  '/desktop/core.desktop.js?v=20260420',
-  '/mobile/core.mobile.js?v=20260420',
+  '/css/themes.css',
+  '/desktop/core.desktop.js?v=20260422d',
+  '/mobile/core.mobile.js?v=20260422d',
   '/i18n/en.json',
   '/socket.io/socket.io.js',
   '/import/defaultProfile.jpg'
@@ -75,6 +76,7 @@ self.addEventListener('fetch', event=>{
     || url.pathname === '/css/styles.shared.css'
     || url.pathname === '/css/styles.desktop.css'
     || url.pathname === '/css/styles.mobile.css'
+    || url.pathname === '/css/themes.css'
     || url.pathname === '/desktop/core.desktop.js'
     || url.pathname === '/mobile/core.mobile.js'
     || url.pathname.startsWith('/i18n/');

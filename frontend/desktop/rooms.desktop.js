@@ -322,6 +322,7 @@ export async function renderRoomsPage(el){
     setActiveConversationFocus,
     getUser,
     attachMiniProfileHover,
+    openUserProfilePopup,
     voiceChannelParticipants,
     splitVoiceChannelMapKey,
     refreshVoiceChannelParticipants,
@@ -705,9 +706,7 @@ export async function renderRoomsPage(el){
   updateMembersPanelGrouping();
   qsa('#members-side .friend').forEach(f=>f.addEventListener('click', (ev)=>{
     const uid = ev.currentTarget.dataset.uuid; if(!uid) return;
-    try{ sessionStorage.setItem('profile_back', '#rooms'); }catch(e){}
-    location.hash = '#user-' + encodeURIComponent(uid);
-    renderRoute();
+    openUserProfilePopup(uid);
   }));
   try{ updatePresenceIndicators(); }catch(e){}
   updateReplyPreviewUI();

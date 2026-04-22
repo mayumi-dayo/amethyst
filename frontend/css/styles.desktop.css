@@ -22,6 +22,10 @@
 .side-panel.messages-side .rooms-list{width:220px}
 .side-panel.members-side{width:var(--members-panel-width)}
 .side-panel.members-side .rooms-list{width:220px}
+.desktop-profile-popup-backdrop{z-index:260;padding:0;align-items:flex-end;justify-content:center;overflow:hidden}
+.desktop-profile-popup-window{width:min(100%,900px);max-width:900px;height:min(88dvh,calc(100vh - 20px));max-height:min(88dvh,calc(100vh - 20px));margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 -10px 32px rgba(0,0,0,0.35)}
+.desktop-profile-popup-scroll{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding-bottom:4px}
+.desktop-profile-popup-loading{padding:24px;color:var(--muted)}
 .dm-profile-side{display:flex;flex:0 0 calc(var(--members-panel-width) * 1.4);width:calc(var(--members-panel-width) * 1.4);flex-direction:column;min-height:0;padding:6px}
 .dm-profile-panel-host{flex:1;min-height:0;overflow:auto;width:100%}
 .dm-profile-panel{width:100%}
@@ -60,4 +64,8 @@
 
 @media (min-width:641px){
 	.blog-comments-panel{min-width:400px}
+}
+
+@media (max-width:640px){
+	.desktop-profile-popup-window{width:min(100%,900px);height:min(88dvh,calc(100vh - 20px));max-height:min(88dvh,calc(100vh - 20px))}
 }

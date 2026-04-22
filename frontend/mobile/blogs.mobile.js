@@ -1,5 +1,41 @@
 import { getMobileShared } from '/mobile/shared.mobile.js';
 
+function localDraftStorageKey(userId, scope, field){
+  return `draft:${userId || 'anon'}:${scope}:${field}`;
+}
+
+function readLocalDraft(shared, scope, field){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    const value = localStorage.getItem(localDraftStorageKey(userId, scope, field));
+    return value === null ? null : value;
+  }catch(e){
+    return null;
+  }
+}
+
+function writeLocalDraft(shared, scope, field, value){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    localStorage.setItem(localDraftStorageKey(userId, scope, field), typeof value === 'string' ? value : String(value ?? ''));
+  }catch(e){}
+}
+
+function clearLocalDraft(shared, scope, field){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    localStorage.removeItem(localDraftStorageKey(userId, scope, field));
+  }catch(e){}
+}
+
+function getBlogNewDraftScope(){
+  return 'blog:new';
+}
+
+function getBlogCommentDraftScope(blogId){
+  return `blog:comment:${blogId || 'none'}`;
+}
+
 export function ensureBlogPagingState(){
   const { state, BLOG_PAGE_SIZE } = getMobileShared();
   if(!state.blogPaging || typeof state.blogPaging !== 'object'){
@@ -258,7 +294,8 @@ function selectBlogEntry(blogId){
 }
 
 function updateBlogCommentsHeader(){
-  const { state, t } = getMobileShared();
+  const shared = getMobileShared();
+  const { state, t } = shared;
   const titleEl = document.getElementById('blog-comments-title');
   const sendBtn = document.getElementById('blog-comment-send');
   const input = document.getElementById('blog-comment-input');
@@ -270,7 +307,7 @@ function updateBlogCommentsHeader(){
   if(sendBtn) sendBtn.disabled = !hasBlog;
   if(input){
     input.disabled = !hasBlog;
-    if(!hasBlog) input.value = '';
+    input.value = hasBlog ? (readLocalDraft(shared, getBlogCommentDraftScope(selectedBlog.id), 'text') ?? '') : '';
   }
 }
 
@@ -421,10 +458,18 @@ function buildBlogCommentHtml(comment, user){
 }
 
 function wireBlogCommentInput(){
-  const { api, state, t, updateBlogCommentCountState } = getMobileShared();
+  const shared = getMobileShared();
+  const { api, state, t, updateBlogCommentCountState } = shared;
   const sendBtn = document.getElementById('blog-comment-send');
   const input = document.getElementById('blog-comment-input');
   if(!sendBtn || !input) return;
+  if(input.dataset.blogDraftBound !== '1'){
+    input.dataset.blogDraftBound = '1';
+    input.addEventListener('input', ()=>{
+      if(!state.selectedBlogId) return;
+      writeLocalDraft(shared, getBlogCommentDraftScope(state.selectedBlogId), 'text', input.value);
+    });
+  }
   const handler = async ()=>{
     const blogId = state.selectedBlogId;
     if(!blogId) return;
@@ -438,6 +483,7 @@ function wireBlogCommentInput(){
       state.blogComments[blogId].push(res.comment);
       updateBlogCommentCountState(blogId, Number.isFinite(res?.commentsCount) ? res.commentsCount : state.blogComments[blogId].length);
       updateBlogCommentsButtonLabel(blogId);
+      clearLocalDraft(shared, getBlogCommentDraftScope(blogId), 'text');
       input.value = '';
       await renderBlogComments(blogId);
     }catch(e){
@@ -453,18 +499,22 @@ function wireBlogCommentInput(){
 }
 
 export async function renderBlogNewPage(el){
-  const { state, t, qs, uploadFile, escapeHtml, api, renderRoute } = getMobileShared();
+  const shared = getMobileShared();
+  const { state, t, qs, uploadFile, escapeHtml, api, renderRoute } = shared;
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
+  const blogDraftScope = getBlogNewDraftScope();
+  const draftTitle = readLocalDraft(shared, blogDraftScope, 'title') ?? '';
+  const draftMarkdown = readLocalDraft(shared, blogDraftScope, 'markdown') ?? '';
   el.innerHTML = `
     <div class="window">
       <h3>${t('post_blog') || (t('new') + ' ' + t('blogs'))}</h3>
       <div class="row" style="margin-top:8px">
         <label style="display:block;margin-bottom:4px">${t('title')}</label>
-        <input id="blog-title" class="amethyst-input" style="width:100%" placeholder="${t('title')}" />
+        <input id="blog-title" class="amethyst-input" style="width:100%" placeholder="${t('title')}" value="${escapeHtml(draftTitle)}" />
       </div>
       <div class="row" style="margin-top:8px">
         <label style="display:block;margin-bottom:4px">${t('markdown')}</label>
-        <textarea id="blog-md" class="amethyst-input" rows="14" style="width:100%"></textarea>
+        <textarea id="blog-md" class="amethyst-input" rows="14" style="width:100%">${escapeHtml(draftMarkdown)}</textarea>
       </div>
       <div class="row" style="margin-top:8px;display:flex;align-items:center;gap:8px">
         <input id="blog-image-input" type="file" accept="image/*" style="display:none" />
@@ -478,6 +528,9 @@ export async function renderBlogNewPage(el){
     </div>
   `;
   const input = qs('#blog-image-input'); const btn = qs('#blog-image-btn'); const ta = qs('#blog-md');
+  const titleInput = qs('#blog-title');
+  titleInput?.addEventListener('input', ()=> writeLocalDraft(shared, blogDraftScope, 'title', titleInput.value));
+  ta?.addEventListener('input', ()=> writeLocalDraft(shared, blogDraftScope, 'markdown', ta.value));
   btn.addEventListener('click', ()=> input.click());
   input.addEventListener('change', async (ev)=>{
     const f = ev.target.files && ev.target.files[0]; if(!f) return;
@@ -493,13 +546,20 @@ export async function renderBlogNewPage(el){
       }else{
         insertAtCursor(ta, `\n[${escapeHtml(name)}](${url})\n`);
       }
+      writeLocalDraft(shared, blogDraftScope, 'markdown', ta.value);
     }catch(e){ alert('upload failed'); }
   });
   qs('#blog-cancel').addEventListener('click', ()=>{ location.hash = '#blogs'; renderRoute(); });
   qs('#blog-publish').addEventListener('click', async ()=>{
     const title = qs('#blog-title').value.trim(); const md = qs('#blog-md').value;
     if(!title){ alert(t('title')); return; }
-    try{ await api('/blogs','POST',{ title, markdown: md }); location.hash = '#blogs'; renderRoute(); }catch(e){ alert(e.error||'failed'); }
+    try{
+      await api('/blogs','POST',{ title, markdown: md });
+      clearLocalDraft(shared, blogDraftScope, 'title');
+      clearLocalDraft(shared, blogDraftScope, 'markdown');
+      location.hash = '#blogs';
+      renderRoute();
+    }catch(e){ alert(e.error||'failed'); }
   });
 }
 

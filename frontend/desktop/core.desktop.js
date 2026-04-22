@@ -66,7 +66,7 @@ import { renderMySpacePage, renderMySpaceEditPage } from '/desktop/myspace.deskt
 import { renderFriendsPage } from '/desktop/friends.desktop.js';
 import { renderSettingsPage } from '/desktop/settings.desktop.js';
 import {
-  bindDesktopNotificationHandlers,
+  bindNotificationHandlers,
   browserNotifyEnabled,
   clearPendingScroll,
   getNotificationSoundVolume,
@@ -78,7 +78,7 @@ import {
   setNotificationSoundVolume,
   setSoundNotifyEnabledGlobal,
   updateRoomsAndMessagesTopbarIndicators
-} from '/desktop/notif.desktop.js';
+} from '/universal/notif.js';
 import {
   emitActivity,
   bindTypingTelemetry,
@@ -94,7 +94,15 @@ import {
   getClientTimezonePayload,
   getClientTimezoneQueryParams,
   initLiveTzUpdater
-} from '/desktop/telemetry.desktop.js';
+} from '/universal/telemetry.js';
+import {
+  attemptAutoLogin,
+  clearStoredSessionToken as clearAutoLogin,
+  configureUniversalAuth,
+  renderLoginView as renderLogin,
+  renderRegisterView as renderRegister
+} from '/universal/auth.js';
+import { normalizeVoiceServerAddress } from '/universal/tls.js';
 import {
   configureDesktopSpeedDial,
   initSpeedDial,
@@ -107,9 +115,11 @@ import {
 import {
   closeMessageEditModal as popupCloseMessageEditModal,
   closeMessageDeleteModal as popupCloseMessageDeleteModal,
+  closeUserProfileModal as popupCloseUserProfileModal,
   closeFriendActionModal as popupCloseFriendActionModal,
   openMessageEditModal as popupOpenMessageEditModal,
   openMessageDeleteModal as popupOpenMessageDeleteModal,
+  openUserProfileModal as popupOpenUserProfileModal,
   openFriendActionModal as popupOpenFriendActionModal,
   isMessageDeleteModalOpenFor as popupIsMessageDeleteModalOpenFor
 } from '/desktop/popup.desktop.js';
@@ -206,6 +216,7 @@ const desktopSharedContext = {
   updateRoomChannelCacheFromRooms,
   updateRoomRoleCacheFromRooms,
   getUser,
+  renderUserProfile,
   renderDirectMessageFriendProfilePanel,
   wireMobileProfileFriendsPanel,
   populateFriendPreviewList,
@@ -267,6 +278,7 @@ const desktopSharedContext = {
   computePresenceDisplay,
   refreshFriendInviteIndicator,
   openFriendActionModal,
+  openUserProfilePopup,
   getMessageRecord,
   formatReplyPreviewSnippet,
   closeEmojiPicker,
@@ -1122,7 +1134,7 @@ async function ensureVoiceAuthorization(){
   voiceState.expiresAt = data.expiresAt || (Date.now() + 60000);
   const config = await loadAppConfig();
   const configuredAddress = config?.voice_server_address || config?.voice_server_address || '';
-  voiceState.url = configuredAddress || data.url;
+  voiceState.url = normalizeVoiceServerAddress(configuredAddress || data.url) || configuredAddress || data.url;
 }
 
 async function connectVoiceSocket(){
@@ -1936,16 +1948,15 @@ function clearDraft(roomId, channel){
 
 async function api(path, method='GET', body){
   const headers = {};
-  if(state.token) headers['x-session'] = state.token;
   const isForm = (typeof FormData !== 'undefined') && (body instanceof FormData);
   if(!isForm) headers['Content-Type'] = 'application/json';
-  return fetchJsonWithLocalCache({ apiBase: API, path, method, headers, body, isForm, scope: state.user?.uuid || state.token || 'anon' });
+  return fetchJsonWithLocalCache({ apiBase: API, path, method, headers, body, isForm, scope: state.user?.uuid || 'anon' });
 }
 
 let recentMessagesPersistTimer = null;
 
 function getRecentCacheScope(){
-  return state.user?.uuid || state.token || 'anon';
+  return state.user?.uuid || 'anon';
 }
 
 async function hydrateRecentMessagesFromCache(){
@@ -2021,39 +2032,37 @@ async function uploadFile(file){
 async function init(){
   registerLayoutServiceWorker();
   await initI18n();
+  configureUniversalAuth({
+    t,
+    setLang,
+    getLang,
+    initI18n,
+    qs,
+    getState: ()=> state,
+    api,
+    cacheOwnProfile,
+    updateTopUserCenter,
+    normalizeMessages,
+    rebuildDmLastActivity,
+    scheduleRecentMessagesCachePersist,
+    applyUnreadSummary,
+    getTheme,
+    setTheme,
+    applyTheme,
+    getMembersPanelPref,
+    connectSocket,
+    getClientTimezonePayload,
+    renderRoute,
+    refreshFriendInviteIndicator,
+    hydrateRecentMessagesFromCache
+  });
   // apply persisted theme early
   applyTheme(getTheme());
   applyCustomFontPreference(null);
   setupGlobalFileDrop();
   // initialize members panel visibility from preference (expanded by default)
   try{ state.showMembersPanel = getMembersPanelPref(); }catch(e){}
-  // Attempt auto-login from stored session token
-  try{
-    const stored = (function(){ try{ return localStorage.getItem('sessionToken'); }catch(e){ return null; } })();
-    if(stored){
-      state.token = stored;
-      try{
-        const me = await api('/me','GET');
-        if(me && me.user){
-          cacheOwnProfile(me.user);
-          applyUnreadSummary(me.unread);
-          await hydrateRecentMessagesFromCache();
-          try{ updateTopUserCenter(); }catch(e){}
-          // connect socket after restoring session
-          connectSocket(state.token);
-        }else{
-          // invalid token, clear it
-          try{ localStorage.removeItem('sessionToken'); }catch(e){}
-          state.token = null; state.user = null;
-          applyUnreadSummary(null);
-        }
-      }catch(e){
-        try{ localStorage.removeItem('sessionToken'); }catch(_){}
-        state.token = null; state.user = null;
-        applyUnreadSummary(null);
-      }
-    }
-  }catch(e){ /* ignore autologin errors */ }
+  await attemptAutoLogin();
   // diagnostic: print which translation is active and the messages key
   try{
     console.debug('i18n active lang=', (function(){try{return localStorage.getItem('lang')||'en'}catch(e){return 'en'}})(), 't(messages)=', t('messages'));
@@ -2088,9 +2097,8 @@ async function init(){
 
   // language selector is injected into the login/register views; wiring is done in those renderers
 
-  // try to resume session from storage? (not implemented)
-  // initial route: if no token default to login page
-  if(!state.token && !location.hash) location.hash = '#login';
+  // initial route: unauthenticated users land on login first
+  if(!state.user && !location.hash) location.hash = '#login';
   if(!location.hash) location.hash = '#rooms';
   renderRoute();
   refreshFriendInviteIndicator();
@@ -2346,6 +2354,11 @@ function miniProfileEnterHandler(ev){
   clearTimeout(miniProfileState.hideTimer);
   miniProfileState.pendingAnchor = el;
   miniProfileState.pendingUuid = uuid;
+  const hasVisibleCard = !!(miniProfileState.card && miniProfileState.card.classList.contains('visible'));
+  if(hasVisibleCard && miniProfileState.uuid && miniProfileState.uuid !== uuid){
+    showMiniProfile(el, uuid);
+    return;
+  }
   miniProfileState.timer = setTimeout(()=>{
     if(miniProfileState.pendingAnchor !== el) return;
     showMiniProfile(el, uuid);
@@ -2371,7 +2384,8 @@ function miniProfileClickHandler(ev){
   clearTimeout(miniProfileState.hideTimer);
   miniProfileState.pendingAnchor = null;
   miniProfileState.pendingUuid = null;
-  showMiniProfile(el, uuid);
+  hideMiniProfile(true);
+  openUserProfilePopup(uuid, { roomContext: resolveMiniProfileRoomId(el) || '' });
 }
 
 function attachMiniProfilesBySelector(root, selector){
@@ -2729,10 +2743,10 @@ function setMembersPanelPref(v){
   try{ api('/settings','POST',{ membersPanelExpanded: !!v }); }catch(e){}
 }
 
-function clearAutoLogin(){ try{ localStorage.removeItem('sessionToken'); }catch(e){} }
 function logout(){
   try{ leaveVoiceChannel('logout'); }catch(e){}
   try{ hideVoicePopup(); }catch(e){}
+  try{ api('/logout','POST',{}).catch(()=>{}); }catch(e){}
   try{ socket && socket.disconnect && socket.disconnect(); }catch(e){}
   setActiveConversationFocus(null, null);
   clearAutoLogin();
@@ -2756,6 +2770,7 @@ function logout(){
 async function renderRoute(){
   const main = document.getElementById('main');
   try{ closeMessageEditModal(); }catch(e){}
+  try{ closeUserProfileModal(true); }catch(e){}
   try{ closeFriendActionModal(); }catch(e){}
   closeSpeedDial();
   applySpeedDialTranslations();
@@ -2786,143 +2801,124 @@ async function renderRoute(){
   // require auth for main pages
   if(!state.user){
     // if user not authenticated, remember the intended route so we can return after login
-    try{ sessionStorage.setItem('post_login_route', '#'+route); }catch(e){}
+    try{ sessionStorage.setItem('post_login_route', '#' + route); }catch(e){}
     // redirect to login
     location.hash = '#login';
     return renderLogin(main);
   }
 
-  if(route==='rooms'){
+  if(route === 'rooms'){
     if(prevRoute === 'messages' && state.lastRoomBeforeMessages){
       state.activeRoomId = state.lastRoomBeforeMessages;
     }
     return renderRooms(main);
   }
-    updateTopUserCenter();
-  if(route==='room-settings') return renderRoomSettings(main);
-  if(route==='room-new') return renderRoomNew(main);
-  if(route==='messages') return renderMessages(main);
-  if(route==='dm-settings') return renderDMSettings(main);
-  if(route==='blogs') return renderBlogs(main);
-  if(route==='blog-new') return renderBlogNew(main);
-  if(route==='myspace'){ if(main){ main.classList.remove('myspace-edit-scroll'); main.classList.add('myspace-view-scroll'); } return renderMySpace(main); }
-  if(route==='myspace-edit'){ if(main){ main.classList.remove('myspace-view-scroll'); main.classList.add('myspace-edit-scroll'); } return renderMySpaceEdit(main); }
-  if(route==='myspace-edit') return renderMySpaceEdit(main);
-  if(route==='friends') return renderFriends(main);
+  updateTopUserCenter();
+  if(route === 'room-settings') return renderRoomSettings(main);
+  if(route === 'room-new') return renderRoomNew(main);
+  if(route === 'messages') return renderMessages(main);
+  if(route === 'dm-settings') return renderDMSettings(main);
+  if(route === 'blogs') return renderBlogs(main);
+  if(route === 'blog-new') return renderBlogNew(main);
+  if(route === 'myspace'){ if(main){ main.classList.remove('myspace-edit-scroll'); main.classList.add('myspace-view-scroll'); } return renderMySpace(main); }
+  if(route === 'myspace-edit'){ if(main){ main.classList.remove('myspace-view-scroll'); main.classList.add('myspace-edit-scroll'); } return renderMySpaceEdit(main); }
+  if(route === 'friends') return renderFriends(main);
   if(route.startsWith('user-')){ const uid = route.slice('user-'.length); return renderUserProfile(main, decodeURIComponent(uid)); }
-  if(route==='settings') return renderSettings(main);
+  if(route === 'settings') return renderSettings(main);
   renderRooms(main);
   // after rendering default fallback, update top menu active highlighting
   updateTopMenuActive();
 }
 
-// highlight current route in top menu
-function updateTopMenuActive(){
-  try{
-    const current = (location.hash || '').replace('#','') || 'rooms';
-    qsa('#topbar .topbtn').forEach(btn=>{
-      const route = (btn.dataset.route || '').replace('#','');
-      if(route === current) btn.classList.add('active'); else btn.classList.remove('active');
-    });
-  }catch(e){}
-}
-
-function connectSocket(token){
+function connectSocket(){
   try{
     if(window.io){
-      const query = Object.assign({ token }, getClientTimezoneQueryParams());
+      const query = Object.assign({}, getClientTimezoneQueryParams());
       socket = io({ query });
-  socket.on('connect', ()=>{ console.log('socket connected', socket.id); });
-  socket.on('connect', async ()=>{ 
-    // Join the active room
-    if(state.activeRoomId){ 
-      try{ socket.emit('join', state.activeRoomId); }catch(e){} 
-    }
-    
-    // Join all rooms the user is a member of to receive notifications
-    try{
-  const roomsRes = await api('/rooms', 'GET');
-  const allRooms = roomsRes.rooms || [];
-  updateRoomChannelCacheFromRooms(allRooms);
-      for(const room of allRooms){
-        if(room.id){
-          if(room.id !== state.activeRoomId){
-            try{ socket.emit('join', room.id); }catch(e){}
-          }
-          // Fetch settings for all rooms to ensure notifications work
-          if(!state._roomSettingsSynced[room.id]){
-            try{ await fetchRoomSettingsFromServer(room.id); }catch(e){}
-          }
+      socket.on('connect', ()=>{ console.log('socket connected', socket.id); });
+      socket.on('connect', async ()=>{
+        if(state.activeRoomId){
+          try{ socket.emit('join', state.activeRoomId); }catch(e){}
         }
-      }
-      
-      // Also join all DM rooms
-      const friendsRes = await api('/friends', 'GET');
-      const dmContacts = getDmConversationUuids(friendsRes.friends || []);
-      for(const friendUuid of dmContacts){
-        if(friendUuid && state.user?.uuid){
-          const dmRoomId = dmKey(state.user.uuid, friendUuid);
-          if(dmRoomId){
-            if(dmRoomId !== state.activeRoomId){
-              try{ socket.emit('join', dmRoomId); }catch(e){}
-            }
-            // Fetch settings for all DM rooms to ensure notifications work
-            if(!state._roomSettingsSynced[dmRoomId]){
-              try{ await fetchRoomSettingsFromServer(dmRoomId); }catch(e){}
+
+        try{
+          const roomsRes = await api('/rooms', 'GET');
+          const allRooms = roomsRes.rooms || [];
+          updateRoomChannelCacheFromRooms(allRooms);
+          for(const room of allRooms){
+            if(room.id){
+              if(room.id !== state.activeRoomId){
+                try{ socket.emit('join', room.id); }catch(e){}
+              }
+              if(!state._roomSettingsSynced[room.id]){
+                try{ await fetchRoomSettingsFromServer(room.id); }catch(e){}
+              }
             }
           }
+
+          const friendsRes = await api('/friends', 'GET');
+          const dmContacts = getDmConversationUuids(friendsRes.friends || []);
+          for(const friendUuid of dmContacts){
+            if(friendUuid && state.user?.uuid){
+              const dmRoomId = dmKey(state.user.uuid, friendUuid);
+              if(dmRoomId){
+                if(dmRoomId !== state.activeRoomId){
+                  try{ socket.emit('join', dmRoomId); }catch(e){}
+                }
+                if(!state._roomSettingsSynced[dmRoomId]){
+                  try{ await fetchRoomSettingsFromServer(dmRoomId); }catch(e){}
+                }
+              }
+            }
+          }
+        }catch(e){
+          console.warn('Failed to join all rooms on connect:', e);
         }
-      }
-    }catch(e){
-      console.warn('Failed to join all rooms on connect:', e);
-    }
-    reemitActiveConversationFocus();
-  });
-  socket.on('history', (history)=>{
-    state.messagePaging = {};
-    state.messages = normalizeMessages(history || []);
-    rebuildDmLastActivity();
-    scheduleRecentMessagesCachePersist();
-    renderRoute();
-  });
-        socket.on('unread:summary', (payload)=>{
-          try{ applyUnreadSummary(payload); }catch(e){ console.warn('failed to apply unread summary', e); }
+        reemitActiveConversationFocus();
+      });
+      socket.on('history', (history)=>{
+        state.messagePaging = {};
+        state.messages = normalizeMessages(history || []);
+        rebuildDmLastActivity();
+        scheduleRecentMessagesCachePersist();
+        renderRoute();
+      });
+      socket.on('unread:summary', (payload)=>{
+        try{ applyUnreadSummary(payload); }catch(e){ console.warn('failed to apply unread summary', e); }
+      });
+      bindNotificationHandlers();
+      socket.on('profile:update', (data) => {
+        try{
+          if(!state.user) return;
+          if(data && typeof data === 'object'){
+            if(typeof data.lastCountry !== 'undefined') state.user.lastCountry = data.lastCountry;
+            if(typeof data.lastTimezone !== 'undefined') state.user.lastTimezone = data.lastTimezone;
+            updateTopUserCenter();
+            try{ initLiveTzUpdater(); }catch(e){}
+          }
+        }catch(e){}
+      });
+      socket.on('profile:refresh', (payload={})=>{
+        const targetUuid = payload.uuid;
+        if(!targetUuid) return;
+        refreshUserProfileData(targetUuid).then((updatedUser)=>{
+          if(!updatedUser) return;
+          let shouldRerender = false;
+          const currentRoute = (location.hash || '').replace('#','');
+          if(state.user && state.user.uuid === targetUuid && currentRoute === 'myspace') shouldRerender = true;
+          if(currentRoute.startsWith('user-')){
+            const routeUuid = decodeURIComponent(currentRoute.slice('user-'.length));
+            if(routeUuid === targetUuid) shouldRerender = true;
+          }
+          if(shouldRerender){ try{ renderRoute(); }catch(e){} }
         });
-        bindDesktopNotificationHandlers();
-        // update user profile info (lastCountry/lastTimezone) pushed from server on socket connect
-        socket.on('profile:update', (data) => {
-          try{
-            if(!state.user) return;
-            if(data && typeof data === 'object'){
-              if(typeof data.lastCountry !== 'undefined') state.user.lastCountry = data.lastCountry;
-              if(typeof data.lastTimezone !== 'undefined') state.user.lastTimezone = data.lastTimezone;
-              updateTopUserCenter();
-              try{ initLiveTzUpdater(); }catch(e){}
-            }
-          }catch(e){}
-        });
-        socket.on('profile:refresh', (payload={})=>{
-          const targetUuid = payload.uuid;
-          if(!targetUuid) return;
-          refreshUserProfileData(targetUuid).then((updatedUser)=>{
-            if(!updatedUser) return;
-            let shouldRerender = false;
-            const currentRoute = (location.hash || '').replace('#','');
-            if(state.user && state.user.uuid === targetUuid && currentRoute === 'myspace') shouldRerender = true;
-            if(currentRoute.startsWith('user-')){
-              const routeUuid = decodeURIComponent(currentRoute.slice('user-'.length));
-              if(routeUuid === targetUuid) shouldRerender = true;
-            }
-            if(shouldRerender){ try{ renderRoute(); }catch(e){} }
-          });
-        });
-      // presence updates from server: list of { uuid, color, lastActivity, dnd }
+      });
       socket.on('presence:update', (list)=>{
         try{
           state._presence = {};
-          (list||[]).forEach(p=>{ state._presence[p.uuid] = p; });
+          (list || []).forEach(p=>{ state._presence[p.uuid] = p; });
           updatePresenceIndicators();
-        }catch(e){ /* ignore presence errors */ }
+        }catch(e){}
       });
       socket.on('reaction:update', (payload)=>{
         try{ applyReactionUpdateLocal(payload); }catch(err){ console.warn('failed to apply reaction update', err); }
@@ -2936,16 +2932,16 @@ function connectSocket(token){
           (isRoomsRoute && msg.channel === state.activeChannel) ||
           (isMessagesRoute && msg.channel === 'dm')
         );
-    const chatSelector = isMessagesRoute ? '#dm-chat' : '#chat';
-    const chatElBefore = sameChannel ? document.querySelector(chatSelector) : null;
-    const wasNear = chatElBefore ? isNearBottom(chatElBefore) : true;
-    const normalizedMsg = normalizeMessage(msg);
-    if(normalizedMsg){
-      insertMessagesToState([normalizedMsg]);
-      scheduleRecentMessagesCachePersist();
-    }
-  const appliedMsg = normalizedMsg || msg;
-  msg = appliedMsg;
+        const chatSelector = isMessagesRoute ? '#dm-chat' : '#chat';
+        const chatElBefore = sameChannel ? document.querySelector(chatSelector) : null;
+        const wasNear = chatElBefore ? isNearBottom(chatElBefore) : true;
+        const normalizedMsg = normalizeMessage(msg);
+        if(normalizedMsg){
+          insertMessagesToState([normalizedMsg]);
+          scheduleRecentMessagesCachePersist();
+        }
+        const appliedMsg = normalizedMsg || msg;
+        msg = appliedMsg;
 
         let didFullRender = false;
         const ensureFullRender = ()=>{
@@ -2956,7 +2952,6 @@ function connectSocket(token){
           const appended = await appendMessageToActiveChat(appliedMsg, { wasNearBottom: wasNear });
           if(!appended){ ensureFullRender(); }
         }
-        // For different room or channel, don't re-render - just update badges below
 
         handleDmRecencyAfterMessage(appliedMsg);
 
@@ -2983,6 +2978,7 @@ function connectSocket(token){
     }
   }catch(e){ console.warn('socket connect failed', e); }
 }
+
 function isUuidOnline(uuid){
   if(!uuid) return false;
   const entry = state._presence ? state._presence[uuid] : null;
@@ -4853,6 +4849,10 @@ function closeMessageEditModal(){
   popupCloseMessageEditModal();
 }
 
+function closeUserProfileModal(immediate){
+  return popupCloseUserProfileModal(immediate);
+}
+
 function closeFriendActionModal(){
   popupCloseFriendActionModal();
 }
@@ -4867,6 +4867,11 @@ function closeMessageDeleteModal(){
 
 function openMessageDeleteModal(messageId){
   popupOpenMessageDeleteModal(messageId);
+}
+
+function openUserProfilePopup(userUuid, options={}){
+  hideMiniProfile(true);
+  popupOpenUserProfileModal(userUuid, options);
 }
 
 function openFriendActionModal(friendUuid){
@@ -5295,133 +5300,6 @@ async function renderMessages(el){
   return renderMessagesPage(el);
 }
 
-async function renderLogin(el){
-  el.innerHTML = `
-    <div class="window">
-      <h3>${t('login')}</h3>
-      <div style="margin-top:6px"><label>${t('uuid')}</label></div>
-  <div><input id="login-uuid" class="amethyst-input"/></div>
-      <div style="margin-top:8px"><label>${t('password')}</label></div>
-  <div><input id="login-pass" class="amethyst-input" type="password"/></div>
-      <div style="margin-top:8px"><button id="do-login" class="btn">${t('login')}</button> <button id="to-register" class="btn">${t('create_account')}</button></div>
-      <div id="login-msg" class="msg"></div>
-    </div>
-  `;
-  // insert language selector directly under the auth window (right aligned)
-  const langHtml = `<div style="text-align:right;margin-top:8px"><select id="page-lang" class="amethyst-input"><option value=\"en\">🇨🇦 English</option><option value=\"ja\">🇯🇵 日本語</option><option value=\"zh\">🇨🇳 简体中文</option><option value=\"tl\">🇵🇭 Tagalog</option></select></div>`;
-  el.insertAdjacentHTML('beforeend', langHtml);
-  const pageLangEl = qs('#page-lang'); if(pageLangEl){ pageLangEl.value = getLang(); pageLangEl.addEventListener('change', (e)=>{ setLang(e.target.value); initI18n().then(()=>renderRoute()); }); }
-  document.getElementById('do-login').addEventListener('click', async ()=>{
-    const uuid = qs('#login-uuid').value.trim();
-    const pass = qs('#login-pass').value;
-    const lang = qs('#page-lang').value;
-    setLang(lang);
-    try{
-      // optional pre-check to give clearer message before password attempt
-      try{
-        if(uuid){
-          const chk = await fetch('/api/uuid-exists/'+encodeURIComponent(uuid));
-          if(chk.ok){
-            const data = await chk.json();
-            if(!data.exists){ qs('#login-msg').textContent = 'UUID not found'; return; }
-          }
-        }
-      }catch(e){ /* ignore pre-check errors */ }
-  const tzPayloadForLogin = getClientTimezonePayload();
-  const r = await api('/login','POST', Object.assign({ uuid, password: pass, lang }, tzPayloadForLogin));
-  state.token = r.token;
-  cacheOwnProfile(r.user);
-  try{ updateTopUserCenter(); }catch(e){}
-  state.messagePaging = {};
-  state.messages = normalizeMessages(r.messages || []);
-  rebuildDmLastActivity();
-  scheduleRecentMessagesCachePersist();
-  applyUnreadSummary(r.unread);
-  // persist token for autologin
-  try{ localStorage.setItem('sessionToken', r.token); }catch(e){}
-      // apply theme: prefer local choice to avoid overriding newly selected themes (e.g., pico/lavender)
-  const allowedThemes = new Set(['light','dark','forest','pico','lavender','cheeto','tropical'/*,'deep-ocean'*/,'crimson','haxx0r','lesbian','mlm']);
-      const localTheme = getTheme();
-      const serverTheme = (r.user && r.user.theme) ? r.user.theme : null;
-  let themeChoice = (localTheme && allowedThemes.has(localTheme)) ? localTheme
-        : (serverTheme && allowedThemes.has(serverTheme)) ? serverTheme
-        : (localTheme || serverTheme || 'lavender');
-      setTheme(themeChoice); applyTheme(themeChoice);
-      // if server has a different theme saved, update it asynchronously to match local preference
-      if(serverTheme !== themeChoice && allowedThemes.has(themeChoice)){
-        try{ api('/settings','POST',{ theme: themeChoice }); }catch(e){}
-      }
-      // initialize members panel preference after login (use per-user key)
-      try{ state.showMembersPanel = getMembersPanelPref(); }catch(e){}
-      // establish websocket connection and then go to rooms
-      connectSocket(state.token);
-      // report client timezone to server so others can see it
-      try{
-        const tzPayloadForSettings = getClientTimezonePayload();
-        if(Object.keys(tzPayloadForSettings).length){ api('/settings','POST', tzPayloadForSettings).catch(()=>{}); }
-      }catch(e){}
-      // after successful login, go to stored post-login route (if any) or default to rooms
-      const post = (function(){ try{ return sessionStorage.getItem('post_login_route'); }catch(e){ return null; } })();
-      try{ sessionStorage.removeItem('post_login_route'); }catch(e){}
-      location.hash = post || '#rooms';
-      renderRoute();
-      refreshFriendInviteIndicator();
-    }catch(e){
-      const msg = e && e.error ? e.error : t('incorrect_login');
-      // map backend error codes to clearer messages
-      const map = {
-        'uuid not found': 'UUID not found',
-        'incorrect password': 'Incorrect password',
-        'missing uuid/password': 'Enter UUID and password',
-        'login failed': 'Login failed (server error)'
-      };
-      qs('#login-msg').textContent = map[msg] || msg;
-    }
-  });
-  document.getElementById('to-register').addEventListener('click', ()=>{ location.hash = '#register'; renderRoute(); });
-}
-
-async function renderRegister(el){
-  el.innerHTML = `
-    <div class="window">
-      <h3>${t('create_account')}</h3>
-      <div style="display:flex;justify-content:space-between;align-items:center">
-        <label>${t('uuid')}</label>
-        <div class="input-hint">${t('hint_uuid')}</div>
-      </div>
-  <div><input id="reg-uuid" class="amethyst-input"/></div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
-        <label>Username</label>
-        <div class="input-hint">${t('hint_username')}</div>
-      </div>
-  <div><input id="reg-name" class="amethyst-input"/></div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
-        <label>${t('password')}</label>
-        <div class="input-hint">${t('hint_password')}</div>
-      </div>
-  <div><input id="reg-pass" class="amethyst-input" type="password"/></div>
-
-      <div style="margin-top:8px"><button id="do-register" class="btn">${t('create')}</button> <button id="to-login" class="btn">${t('login')}</button></div>
-      <div id="reg-msg" class="msg"></div>
-    </div>
-  `;
-  // insert language selector directly under the auth window (right aligned)
-  const langHtml = `<div style="text-align:right;margin-top:8px"><select id="page-lang" class="amethyst-input"><option value=\"en\">🇨🇦 English</option><option value=\"ja\">🇯🇵 日本語</option><option value=\"zh\">🇨🇳 简体中文</option><option value=\"tl\">🇵🇭 Tagalog</option></select></div>`;
-  el.insertAdjacentHTML('beforeend', langHtml);
-  const pageLangEl = qs('#page-lang'); if(pageLangEl){ pageLangEl.value = getLang(); pageLangEl.addEventListener('change', (e)=>{ setLang(e.target.value); initI18n().then(()=>renderRoute()); }); }
-  document.getElementById('do-register').addEventListener('click', async ()=>{
-    const name = qs('#reg-name').value; const uuid = qs('#reg-uuid').value; const pass = qs('#reg-pass').value; const lang = qs('#page-lang').value;
-    setLang(lang);
-  // client-side validation: password must be at least 1 character
-  if(!pass || pass.length < 1){ qs('#reg-msg').textContent = t('password_too_short'); return; }
-    try{ await api('/register','POST',{ name, uuid, password: pass, lang }); qs('#reg-msg').textContent=t('created'); location.hash = '#login'; setTimeout(()=>renderRoute(),800);
-  }catch(e){ qs('#reg-msg').textContent = (e && e.error) ? t(e.error) : (e && e.error) || 'error'; }
-  });
-  document.getElementById('to-login').addEventListener('click', ()=>{ location.hash = '#login'; renderRoute(); });
-}
-
 async function renderRooms(el){
   return renderRoomsPage(el);
 }
@@ -5457,11 +5335,14 @@ async function renderFriends(el){
 }
 
 // Read-only MySpace-like profile page for arbitrary user UUID
-async function renderUserProfile(el, userUuid){
+async function renderUserProfile(el, userUuid, opts={}){
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
   try{
-    // make profile page scrollable
-    try{ document.getElementById('main').classList.add('myspace-view-scroll'); }catch(e){}
+    const popupMode = !!opts.popupMode;
+    const friendsListId = String(opts.friendsListId || 'user-profile-friends-list');
+    if(!popupMode){
+      try{ document.getElementById('main').classList.add('myspace-view-scroll'); }catch(e){}
+    }
     const u = await getUser(userUuid);
     const bannerSrc = u.profile?.banner || '/import/defaultProfile.jpg';
     const photoSrc = u.profile?.photo || '/import/defaultProfile.jpg';
@@ -5499,7 +5380,7 @@ async function renderUserProfile(el, userUuid){
           <div class="myspace-uuid">${uuid}</div>
           <div class="myspace-friends-block myspace-friends-floating">
             <div class="myspace-friends-heading">${t('friends')}</div>
-            <div class="myspace-friends-list" id="user-profile-friends-list"></div>
+            <div class="myspace-friends-list" id="${escapeHtmlAttr(friendsListId)}"></div>
           </div>
           <div class="myspace-bio">${bioHtml}</div>
         </div>
@@ -5507,9 +5388,13 @@ async function renderUserProfile(el, userUuid){
     `;
   // ensure live updater is running
   initLiveTzUpdater();
-  const backBtn = document.getElementById('back-from-user');
+  const backBtn = el.querySelector('#back-from-user');
     if(backBtn){
       backBtn.addEventListener('click', ()=>{
+        if(popupMode && typeof opts.onBack === 'function'){
+          opts.onBack();
+          return;
+        }
         const backTo = (function(){ try{ return sessionStorage.getItem('profile_back') || '#rooms'; }catch(e){ return '#rooms'; }})();
         try{ sessionStorage.removeItem('profile_back'); }catch(e){}
         location.hash = backTo;
@@ -5517,7 +5402,7 @@ async function renderUserProfile(el, userUuid){
       });
     }
     try{ updateProfilePresenceDisplays(); }catch(e){}
-    populateFriendPreviewList('#user-profile-friends-list', targetFriends);
+    populateFriendPreviewList(`#${friendsListId}`, targetFriends);
   }catch(e){ el.innerHTML = '<div class="window"><p>Failed to load profile.</p></div>'; }
 }
 

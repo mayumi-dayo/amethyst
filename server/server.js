@@ -1,6 +1,8 @@
 const express = require('express');
 const bodyParser = require('body-parser');
 const fs = require('fs');
+const http = require('http');
+const https = require('https');
 const path = require('path');
 const crypto = require('crypto');
 const cors = require('cors');
@@ -21,6 +23,87 @@ const DEFAULT_HISTORY_LIMIT = 30;
 const MAX_MESSAGE_LIMIT = 100;
 const DEFAULT_AVATAR = '/import/defaultProfile.jpg';
 const ADMIN_ROLE_NAME = 'Admin';
+const SESSION_COOKIE_NAME = 'amethyst_session';
+const SESSION_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
+
+function parseCookieHeader(cookieHeader){
+  if(!cookieHeader || typeof cookieHeader !== 'string') return {};
+  return cookieHeader.split(';').reduce((cookies, part)=>{
+    const trimmed = part.trim();
+    if(!trimmed) return cookies;
+    const separatorIndex = trimmed.indexOf('=');
+    if(separatorIndex === -1) return cookies;
+    const key = trimmed.slice(0, separatorIndex).trim();
+    const value = trimmed.slice(separatorIndex + 1).trim();
+    if(!key) return cookies;
+    try{
+      cookies[key] = decodeURIComponent(value);
+    }catch(err){
+      cookies[key] = value;
+    }
+    return cookies;
+  }, {});
+}
+
+function isSecureRequest(req){
+  if(!req || !req.headers) return false;
+  return !!req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+}
+
+function createSessionCookie(token, req){
+  const parts = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `Max-Age=${SESSION_COOKIE_MAX_AGE_SECONDS}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax'
+  ];
+  if(isSecureRequest(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function createClearedSessionCookie(req){
+  const parts = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax'
+  ];
+  if(isSecureRequest(req)) parts.push('Secure');
+  return parts.join('; ');
+}
+
+function getSessionTokenFromRequest(req){
+  const cookies = parseCookieHeader(req && req.headers ? req.headers.cookie : '');
+  return cookies[SESSION_COOKIE_NAME] || null;
+}
+
+function getSessionTokenFromSocket(socket){
+  const cookies = parseCookieHeader(socket && socket.handshake && socket.handshake.headers ? socket.handshake.headers.cookie : '');
+  return cookies[SESSION_COOKIE_NAME] || null;
+}
+
+function resolveSessionUserId(dbSnapshot, token){
+  if(!dbSnapshot || !dbSnapshot.sessions || !token) return null;
+  const session = dbSnapshot.sessions[token];
+  if(typeof session === 'string') return session;
+  if(session && typeof session === 'object' && typeof session.userId === 'string') return session.userId;
+  return null;
+}
+
+function sanitizeUserForClient(user){
+  if(!user || typeof user !== 'object') return null;
+  const safeUser = Object.assign({}, user);
+  if(user.profile && typeof user.profile === 'object'){
+    safeUser.profile = Object.assign({}, user.profile);
+  }
+  delete safeUser.password;
+  delete safeUser.passwordHash;
+  delete safeUser.hash;
+  return safeUser;
+}
 
 function readServerConfig(){
   try{
@@ -51,13 +134,91 @@ function getNumberConfigValue(...values){
   return null;
 }
 
+function getStringConfigValue(...values){
+  for(const value of values){
+    if(value === undefined || value === null) continue;
+    const normalized = String(value).trim();
+    if(normalized) return normalized;
+  }
+  return '';
+}
+
+function getBooleanConfigValue(...values){
+  for(const value of values){
+    if(value === undefined || value === null || value === '') continue;
+    if(typeof value === 'boolean') return value;
+    const normalized = String(value).trim().toLowerCase();
+    if(['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+    if(['0', 'false', 'no', 'off'].includes(normalized)) return false;
+  }
+  return null;
+}
+
+function resolveConfigPath(filePath){
+  const normalized = getStringConfigValue(filePath);
+  if(!normalized) return '';
+  return path.isAbsolute(normalized) ? normalized : path.join(__dirname, normalized);
+}
+
+function loadTlsCredentials({ keyPath, certPath, caPath, label }){
+  const resolvedKeyPath = resolveConfigPath(keyPath);
+  const resolvedCertPath = resolveConfigPath(certPath);
+  if(!resolvedKeyPath || !resolvedCertPath){
+    throw new Error(`${label} requires both key and cert paths.`);
+  }
+  const options = {
+    key: fs.readFileSync(resolvedKeyPath),
+    cert: fs.readFileSync(resolvedCertPath)
+  };
+  const resolvedCaPath = resolveConfigPath(caPath);
+  if(resolvedCaPath){
+    options.ca = fs.readFileSync(resolvedCaPath);
+  }
+  return options;
+}
+
+function buildHttpsRedirectLocation(req, httpsPort){
+  const hostHeader = String((req && req.headers && req.headers.host) || 'localhost').trim();
+  const hostWithoutPort = hostHeader.replace(/:\d+$/, '');
+  const normalizedPort = Number(httpsPort);
+  const targetHost = normalizedPort === 443 ? hostWithoutPort : `${hostWithoutPort}:${normalizedPort}`;
+  return `https://${targetHost}${(req && req.url) || '/'}`;
+}
+
+function buildVoiceBridgeSocketOptions(url, { caPath, rejectUnauthorized } = {}){
+  if(typeof url !== 'string' || !/^wss:/i.test(url)) return {};
+  const options = {};
+  const resolvedCaPath = resolveConfigPath(caPath);
+  if(resolvedCaPath){
+    options.ca = fs.readFileSync(resolvedCaPath);
+  }
+  if(typeof rejectUnauthorized === 'boolean'){
+    options.rejectUnauthorized = rejectUnauthorized;
+  }
+  return options;
+}
+
 const SERVER_CONF = readServerConfig();
 const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || SERVER_CONF.database_url || SERVER_CONF.postgres_url || '';
 const DB_MODE = String(process.env.DB_MODE || SERVER_CONF.db_mode || (DATABASE_URL ? 'postgres' : 'json')).trim().toLowerCase() === 'postgres' ? 'postgres' : 'json';
-const VOICE_SERVER_URL = process.env.VOICE_SERVER_URL || SERVER_CONF.voice_server_url || 'ws://localhost:7000';
+const TLS_KEY_PATH = getStringConfigValue(process.env.TLS_KEY_PATH, process.env.HTTPS_KEY_PATH, SERVER_CONF.tls_key_path, SERVER_CONF.https_key_path);
+const TLS_CERT_PATH = getStringConfigValue(process.env.TLS_CERT_PATH, process.env.HTTPS_CERT_PATH, SERVER_CONF.tls_cert_path, SERVER_CONF.https_cert_path);
+const TLS_CA_PATH = getStringConfigValue(process.env.TLS_CA_PATH, process.env.HTTPS_CA_PATH, SERVER_CONF.tls_ca_path, SERVER_CONF.https_ca_path);
+const TLS_ENABLED_OVERRIDE = getBooleanConfigValue(process.env.TLS_ENABLED, process.env.HTTPS_ENABLED, SERVER_CONF.tls_enabled, SERVER_CONF.https_enabled);
+const TLS_ENABLED = TLS_ENABLED_OVERRIDE !== null ? TLS_ENABLED_OVERRIDE : !!(TLS_KEY_PATH && TLS_CERT_PATH);
+const PORT = getNumberConfigValue(process.env.HTTPS_PORT, SERVER_CONF.https_port, process.env.PORT, SERVER_CONF.port, 42069);
+const HTTP_REDIRECT_PORT = getNumberConfigValue(process.env.HTTP_REDIRECT_PORT, SERVER_CONF.http_redirect_port);
+const TLS_REDIRECT_HTTP = TLS_ENABLED && !!HTTP_REDIRECT_PORT && (getBooleanConfigValue(process.env.TLS_REDIRECT_HTTP, process.env.HTTPS_REDIRECT_HTTP, SERVER_CONF.tls_redirect_http, SERVER_CONF.https_redirect_http) ?? false);
+const VOICE_SERVER_CA_PATH = getStringConfigValue(process.env.VOICE_SERVER_CA_PATH, SERVER_CONF.voice_server_ca_path, TLS_CA_PATH);
+const VOICE_SERVER_REJECT_UNAUTHORIZED = getBooleanConfigValue(process.env.VOICE_SERVER_REJECT_UNAUTHORIZED, SERVER_CONF.voice_server_reject_unauthorized);
+const VOICE_SERVER_URL = getStringConfigValue(process.env.VOICE_SERVER_URL, SERVER_CONF.voice_server_url, TLS_ENABLED ? 'wss://localhost:7000' : 'ws://localhost:7000');
 const VOICE_SERVER_SECRET = process.env.VOICE_SERVER_SECRET || SERVER_CONF.voice_server_secret || 'matcha-voice-secret';
 const VOICE_TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, SERVER_CONF.voice_token_ttl_ms, 60 * 1000);
 const VOICE_BRIDGE_RETRY_MS = getNumberConfigValue(process.env.VOICE_BRIDGE_RETRY_MS, SERVER_CONF.voice_bridge_retry_ms, 5000);
+const VOICE_BRIDGE_SOCKET_OPTIONS = buildVoiceBridgeSocketOptions(VOICE_SERVER_URL, {
+  caPath: VOICE_SERVER_CA_PATH,
+  rejectUnauthorized: VOICE_SERVER_REJECT_UNAUTHORIZED === null ? undefined : VOICE_SERVER_REJECT_UNAUTHORIZED
+});
 const DEFAULT_DB = { users:[], sessions:{}, rooms:[], messages:[], blogs:[], blogComments:[], friendRequests:[], roomInvites:[], roomPrefs:[], unreadState:{}, uploads:[] };
 const dbStore = createAppStateStore({ mode: DB_MODE, databaseUrl: DATABASE_URL, dbPath: DB_PATH, logger: console });
 // presence broadcast interval handle
@@ -576,9 +737,18 @@ function persistUploadedFile(file, userId){
   };
 }
 
-// create HTTP server and attach socket.io
-const http = require('http');
-const server = http.createServer(app);
+// create app server and attach socket.io
+const tlsServerOptions = TLS_ENABLED ? loadTlsCredentials({
+  keyPath: TLS_KEY_PATH,
+  certPath: TLS_CERT_PATH,
+  caPath: TLS_CA_PATH,
+  label: 'HTTPS server'
+}) : null;
+const server = tlsServerOptions ? https.createServer(tlsServerOptions, app) : http.createServer(app);
+const redirectServer = TLS_REDIRECT_HTTP ? http.createServer((req, res)=>{
+  res.writeHead(308, { Location: buildHttpsRedirectLocation(req, PORT) });
+  res.end();
+}) : null;
 const { Server } = require('socket.io');
 const io = new Server(server, { cors: { origin: '*' } });
 
@@ -633,7 +803,7 @@ function connectVoiceBridge(){
   if(!VOICE_SERVER_URL) return;
   if(voiceBridgeSocket && (voiceBridgeSocket.readyState === WebSocket.OPEN || voiceBridgeSocket.readyState === WebSocket.CONNECTING)) return;
   try{
-    voiceBridgeSocket = new WebSocket(VOICE_SERVER_URL);
+    voiceBridgeSocket = new WebSocket(VOICE_SERVER_URL, VOICE_BRIDGE_SOCKET_OPTIONS);
     voiceBridgeSocket.on('open', ()=>{
       voiceBridgeReady = false;
       sendVoiceBridge({ type: 'hello', role: 'main', secret: VOICE_SERVER_SECRET, serverTime: Date.now() });
@@ -1064,10 +1234,9 @@ function broadcastPresence(){
 
 io.on('connection', (socket) => {
   const connectionTs = formatLogTimestamp();
-  // allow token in query
-  const token = socket.handshake.query && socket.handshake.query.token;
+  const token = getSessionTokenFromSocket(socket);
   const db = readDB();
-  const uid = token ? db.sessions[token] : null;
+  const uid = resolveSessionUserId(db, token);
   if(!uid){
     // unauth socket can still listen but we won't send history
     console.log(`\x1b[32msocket connected without auth user=unknown ts=${connectionTs}\x1b[0m`);
@@ -1247,8 +1416,8 @@ io.on('connection', (socket) => {
     currentState.set(typingKey, { roomId, channel });
     typingStates.set(socket.id, currentState);
     
-    // Broadcast to all users in the same room except the sender
-    socket.broadcast.emit('typing:start', {
+    // Broadcast only to peers who joined the same room.
+    socket.to(roomId).emit('typing:start', {
       uuid: uid,
       roomId,
       channel
@@ -1268,8 +1437,8 @@ io.on('connection', (socket) => {
       }
     }
     
-    // Broadcast to all users in the same room except the sender
-    socket.broadcast.emit('typing:stop', {
+    // Broadcast only to peers who joined the same room.
+    socket.to(roomId).emit('typing:stop', {
       uuid: uid,
       roomId,
       channel
@@ -1284,7 +1453,7 @@ io.on('connection', (socket) => {
     if(typingMap){
       typingMap.forEach(({ roomId, channel }) => {
         try{
-          socket.broadcast.emit('typing:stop', {
+          socket.to(roomId).emit('typing:stop', {
             uuid: uid,
             roomId,
             channel
@@ -1300,14 +1469,15 @@ io.on('connection', (socket) => {
 });
 // initial presence snapshot after server start (once sockets connect this will update again)
 broadcastPresence();
-// simple helper: authenticate by token header 'x-session'
+
 function authMiddleware(req,res,next){
-  const token = req.headers['x-session'];
+  const token = getSessionTokenFromRequest(req);
   if(!token) return res.status(401).json({ error: 'missing token' });
   const db = readDB();
-  const uid = db.sessions[token];
+  const uid = resolveSessionUserId(db, token);
   if(!uid) return res.status(401).json({ error: 'invalid token' });
   req.userId = uid;
+  req.sessionToken = token;
   // start periodic presence broadcasting once
   if(!presenceInterval){
     try{ presenceInterval = setInterval(broadcastPresence, 60000); }catch(e){}
@@ -1317,7 +1487,7 @@ function authMiddleware(req,res,next){
   next();
 }
 
-// login: returns token and user object
+// login: sets an httpOnly session cookie and returns a sanitized user object
 app.post('/api/login', async (req,res)=>{
   try{
     const { uuid, password, lang } = req.body || {};
@@ -1362,11 +1532,29 @@ app.post('/api/login', async (req,res)=>{
     const roomIds = db.rooms.filter(r=>r.members && r.members.includes(user.uuid)).map(r=>r.id);
     const messages = collectRecentMessages(db, roomIds, DEFAULT_HISTORY_LIMIT);
     const unread = buildUnreadSummaryPayload(db, user.uuid);
-    return res.json({ token, user, messages, unread });
+    res.setHeader('Set-Cookie', createSessionCookie(token, req));
+    return res.json({ user: sanitizeUserForClient(user), messages, unread });
   }catch(err){
     console.error('login error', err);
     return res.status(500).json({ error: 'login failed' });
   }
+});
+
+app.post('/api/logout', (req,res)=>{
+  try{
+    const token = getSessionTokenFromRequest(req);
+    if(token){
+      const db = readDB();
+      if(db.sessions && db.sessions[token]){
+        delete db.sessions[token];
+        writeDB(db);
+      }
+    }
+  }catch(err){
+    console.warn('logout cleanup failed', err);
+  }
+  res.setHeader('Set-Cookie', createClearedSessionCookie(req));
+  return res.json({ ok: true });
 });
 
 app.post('/api/voice/token', authMiddleware, (req,res)=>{
@@ -1422,9 +1610,7 @@ app.post('/api/register', (req,res)=>{
   };
   db.users.push(user);
   writeDB(db);
-  // don't return password hash to client
-  const out = Object.assign({}, user); delete out.password;
-  res.json({ ok:true, user: out });
+  res.json({ ok:true, user: sanitizeUserForClient(user) });
 });
 
 app.get('/api/me', authMiddleware, (req,res)=>{
@@ -1432,7 +1618,7 @@ app.get('/api/me', authMiddleware, (req,res)=>{
   const user = db.users.find(u=>u.uuid===req.userId);
   if(!user) return res.status(404).json({ error:'not found' });
   const unread = buildUnreadSummaryPayload(db, req.userId);
-  res.json({ user, unread });
+  res.json({ user: sanitizeUserForClient(user), unread });
 });
 
 // Users
@@ -1440,7 +1626,7 @@ app.get('/api/users/:uuid', authMiddleware, (req,res)=>{
   const db = readDB();
   const user = db.users.find(u=>u.uuid===req.params.uuid);
   if(!user) return res.status(404).json({ error:'not found' });
-  res.json({ user });
+  res.json({ user: sanitizeUserForClient(user) });
 });
 
 // Rooms
@@ -2020,7 +2206,7 @@ app.post('/api/settings', authMiddleware, (req,res)=>{
   // reflect presence change immediately if DND or status changed
   broadcastPresence();
   notifyContactsProfileUpdated(user, db);
-  return res.json({ user });
+  return res.json({ user: sanitizeUserForClient(user) });
   }catch(err){
     console.error('settings update failed', err);
     return res.status(500).json({ error: 'settings update failed' });
@@ -2091,19 +2277,36 @@ app.get('*', (req,res)=>{
   res.sendFile(path.join(FRONTEND_DIR, 'index.html'));
 });
 
-const PORT = getNumberConfigValue(process.env.PORT, SERVER_CONF.port, 42069);
 async function startServer(){
   await initializeDatabase();
   repairRoomPreferenceDefaults();
   connectVoiceBridge();
   server.listen(PORT, ()=>{
-    console.log('Server listening on', PORT);
+    console.log(tlsServerOptions ? 'HTTPS server listening on' : 'HTTP server listening on', PORT);
     console.log('Database mode:', DB_MODE);
+  });
+  if(redirectServer){
+    redirectServer.listen(HTTP_REDIRECT_PORT, ()=>{
+      console.log('HTTP redirect listening on', HTTP_REDIRECT_PORT);
+    });
+  }
+}
+
+function closeNodeServer(instance){
+  if(!instance || typeof instance.close !== 'function') return Promise.resolve();
+  return new Promise(resolve=>{
+    try{
+      instance.close(()=> resolve());
+    }catch(err){
+      resolve();
+    }
   });
 }
 
 async function shutdownServer(signal){
   try{
+    await closeNodeServer(redirectServer);
+    await closeNodeServer(server);
     await dbStore.close();
   }catch(err){
     console.error('Failed to close database store cleanly', err);

@@ -354,7 +354,8 @@ export async function renderRoomsPage(el){
     getDraft,
     mobileUiState,
     setMobileRoomsView,
-    clearMobileRoomsTransitionTimer
+    clearMobileRoomsTransitionTimer,
+    openUserProfilePopup
   } = shared;
 
   if(!state.user) return el.innerHTML = `<p>${escapeHtml(t('please_login') || 'Please login')}</p>`;
@@ -729,13 +730,7 @@ export async function renderRoomsPage(el){
   updateMembersPanelGrouping();
   shared.qsa('#members-side .friend').forEach(f=>f.addEventListener('click', (ev)=>{
     const uid = ev.currentTarget.dataset.uuid; if(!uid) return;
-    try{ sessionStorage.setItem('profile_back', '#rooms'); }catch(e){}
-    try{
-      if(state.activeRoomId) sessionStorage.setItem('profile_room_context', state.activeRoomId);
-      else sessionStorage.removeItem('profile_room_context');
-    }catch(e){}
-    location.hash = '#user-' + encodeURIComponent(uid);
-    renderRoute();
+    openUserProfilePopup(uid, { roomContext: state.activeRoomId || '' });
   }));
   try{ updatePresenceIndicators(); }catch(e){}
   updateReplyPreviewUI();

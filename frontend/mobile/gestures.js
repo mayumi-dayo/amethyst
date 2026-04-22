@@ -1,10 +1,12 @@
 const SWIPE_MIN_DISTANCE_PX = 60;
 const SWIPE_MAX_OFF_AXIS_PX = 50;
+const PROFILE_PULL_DISMISS_MIN_DISTANCE_PX = 70;
 
 let gesturesBound = false;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchActive = false;
+let profilePullDismissEligible = false;
 
 function isRoomsRouteActive(){
 	return (location.hash || '#rooms') === '#rooms';
@@ -34,8 +36,16 @@ function isSettingsRouteActive(){
 	return (location.hash || '#rooms') === '#settings';
 }
 
+function isUserProfileRouteActive(){
+	return ((location.hash || '#rooms').replace('#','') || 'rooms').startsWith('user-') || !!document.querySelector('.mobile-profile-popup-window');
+}
+
 function getSettingsRoot(){
 	return document.querySelector('[data-mobile-panel="settings"]');
+}
+
+function getProfileRoot(){
+	return document.querySelector('.mobile-profile-popup-scroll') || document.querySelector('.mobile-profile-page');
 }
 
 function isEditableTarget(target){
@@ -118,12 +128,41 @@ function handleBlogsSwipe(direction){
 	return clickElement(document.getElementById('blog-comments-back'));
 }
 
+function getProfileScrollContainer(){
+	const popupScroll = document.querySelector('.mobile-profile-popup-scroll');
+	if(popupScroll) return popupScroll;
+	const main = document.getElementById('main');
+	if(main) return main;
+	return getProfileRoot();
+}
+
+function canDismissProfileByPull(target){
+	if(!isUserProfileRouteActive()) return false;
+	if(!(target instanceof Element)) return false;
+	const profileRoot = getProfileRoot();
+	if(!profileRoot || !profileRoot.contains(target)) return false;
+	const scrollContainer = getProfileScrollContainer();
+	if(!scrollContainer) return false;
+	return (scrollContainer.scrollTop || 0) <= 0;
+}
+
+function handleProfilePullDown(dx, dy){
+	if(!profilePullDismissEligible) return false;
+	if(dy < PROFILE_PULL_DISMISS_MIN_DISTANCE_PX) return false;
+	if(Math.abs(dx) > SWIPE_MAX_OFF_AXIS_PX) return false;
+	if(Math.abs(dy) <= Math.abs(dx)) return false;
+	const scrollContainer = getProfileScrollContainer();
+	if(scrollContainer && (scrollContainer.scrollTop || 0) > 0) return false;
+	return clickElement(document.getElementById('back-from-user'));
+}
+
 function onTouchStart(ev){
 	if(ev.touches.length !== 1) return;
 	if(isEditableTarget(ev.target)) return;
 	const touch = ev.touches[0];
 	touchStartX = touch.clientX;
 	touchStartY = touch.clientY;
+	profilePullDismissEligible = canDismissProfileByPull(ev.target);
 	touchActive = true;
 }
 
@@ -134,6 +173,12 @@ function onTouchEnd(ev){
 	if(!touch) return;
 	const dx = touch.clientX - touchStartX;
 	const dy = touch.clientY - touchStartY;
+	const profileHandled = handleProfilePullDown(dx, dy);
+	profilePullDismissEligible = false;
+	if(profileHandled){
+		ev.preventDefault();
+		return;
+	}
 	if(Math.abs(dx) < SWIPE_MIN_DISTANCE_PX) return;
 	if(Math.abs(dy) > SWIPE_MAX_OFF_AXIS_PX) return;
 	if(Math.abs(dx) <= Math.abs(dy)) return;
@@ -149,6 +194,7 @@ function onTouchEnd(ev){
 
 function onTouchCancel(){
 	touchActive = false;
+	profilePullDismissEligible = false;
 }
 
 export function initMobileGestures(){

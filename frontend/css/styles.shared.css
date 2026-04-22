@@ -1,47 +1,13 @@
 #main.auth-center { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 24px); }
 #main.auth-center .window{ position: static; transform: none; max-width:480px; width:90%; }
+#main.auth-center .auth-login-shell{display:flex;flex-direction:column;align-items:center;gap:14px;width:min(90%,480px)}
+#main.auth-center .auth-login-shell .window{width:100%;max-width:none}
+.auth-login-brand{font-family:'AmethystWhimsyFont','AmethystFont','Segoe UI',Tahoma,sans-serif;font-size:64px;line-height:0.9;text-align:center;text-shadow:6px 6px 0 rgba(0,0,0,0.2)}
+.auth-login-window{box-shadow:6px 6px 0 rgba(0,0,0,0.2)}
 
 #lang-select-footer{position:fixed;right:12px;bottom:12px;background:var(--panel);border:2px solid var(--border);padding:6px}
 .hidden { display: none !important; }
 :root{--bg:#c0c0c0;--panel:#e0e0e0;--border:#000;--text:#000;--muted:#555;--surface:#ffffff;--surface2:#eeeeee;--link:#06c;--bg-active:var(--link);--message-spacing:0.5em;--message-fragment-spacing:0em;--members-panel-width:240px;--app-font-family:'AmethystFont', 'Segoe UI', Tahoma, sans-serif}
-/* Dark theme overrides */
-:root[data-theme="dark"]{ --bg:#121212;--panel:#1e1e1e;--border:#444;--text:#e6e6e6;--muted:#bfbfbf;--surface:#1a1a1a;--surface2:#222;--link:#2b2b2b;--bg-active:var(--link) }
-/* Forest theme overrides (green palette with white text) */
-:root[data-theme="forest"]{ /* softened forest palette */
-	--bg:#253b34;          /* deep background (softened) */
-	--panel:#2f4b3d;       /* panels slightly lighter than bg */
-	--border:#4d715c;      /* desaturated medium green border */
-	--text:#f5f4ef;        /* off-white text for reduced glare */
-	--muted:#c5d3c2;       /* muted text (sage) */
-	--surface:#3d6e4a;     /* primary surface (mid forest) */
-	--surface2:#4b8157;    /* secondary gradient stop */
-	--link:#7fbf89;        /* soft accent green */
-	--bg-active:var(--link);
-}
-/* PiCo theme overrides (ugly shades of yellow) */
-:root[data-theme="pico"]{
-	--bg:#c4b72a;        /* very dark olive/yellow */
-	--panel:#1456e4;     /* muddy mustard panel */
-	--border:#c90097;    /* dull yellow border */
-	--text:#d41c1c;      /* pale yellow text for contrast */
-	--muted:#d6cf88;     /* desaturated light yellow for muted text */
-	--surface:#00a508;   /* primary surface */
-	--surface2:#ff10d7;  /* secondary gradient stop */
-	--link:#6d6d6d;      /* bright yolk accent for links */
-	--bg-active:#ffd95e; /* active channel color override for pico */
-}
-/* Lavender theme overrides (lavender/purple palette) */
-:root[data-theme="lavender"]{
-	--bg:#1f1a2e;       /* deep indigo background */
-	--panel:#2a2340;    /* panel slightly lighter */
-	--border:#6b5ca5;   /* lavender border */
-	--text:#efeaff;     /* near-white lavender text */
-	--muted:#c9bdf2;    /* muted lavender */
-	--surface:#352b57;  /* primary surface */
-	--surface2:#3f3566; /* secondary gradient */
-	--link:#b38cff;     /* accent purple */
-	--bg-active:#c9b3ff; /* active channel color override for lavender */
-}
 /* load custom site font from import/ directory (falls back to system fonts) */
 @font-face{
 	font-family: 'AmethystFont';
@@ -51,44 +17,17 @@
 	font-display: swap;
 }
 
+@font-face{
+	font-family: 'AmethystWhimsyFont';
+	src: url('/import/whimsyfont.ttf') format('truetype');
+	font-weight: normal;
+	font-style: normal;
+	font-display: swap;
+}
+
 *{box-sizing:border-box;font-family:var(--app-font-family)}
 body{background:var(--bg);margin:0;padding:10px;color:var(--text)}
 #topbar{display:flex;justify-content:space-between;background:var(--panel);border:3px solid var(--border);padding:6px;color:var(--text)}
-:root[data-theme="forest"] #topbar{background:linear-gradient(#2f4b3d,#253b34)}
-/* PiCo: subtle muddy gradient for topbar */
-:root[data-theme="pico"] #topbar{background:linear-gradient(#594f00,#2e2a00)}
-/* Lavender: soft indigo gradient for topbar */
-:root[data-theme="lavender"] #topbar{background:linear-gradient(#2a2340,#1f1a2e)}
-/* Forest specific component surfaces for readability */
-:root[data-theme="forest"] .chat-history{background:#2a443a;border-color:#4d715c}
-:root[data-theme="forest"] .message{background:#345b43;border-color:#4d715c}
-:root[data-theme="forest"] .message-group{background:#345b43;border-color:#4d715c}
-:root[data-theme="forest"] .message .msg-time{color:#c5d3c2}
-:root[data-theme="forest"] .message-attach img{border-color:#4d715c}
-:root[data-theme="forest"] .message-attach video{border-color:#4d715c;background:#253b34}
-:root[data-theme="forest"] .chat-input-row{background:#2f4b3d;border-top-color:#4d715c}
-:root[data-theme="forest"] textarea,#main[data-theme="forest"] input{background:#345b43;color:#f5f4ef;border-color:#4d715c}
-:root[data-theme="forest"] .rooms-list .room:hover{background:rgba(255, 255, 255, 0)}
-/* PiCo specific component surfaces for readability */
-:root[data-theme="pico"] .chat-history{background:#b3ac69;border-color:#8a7a00}
-:root[data-theme="pico"] .message{background:#a4994c;border-color:#8a7a00}
-:root[data-theme="pico"] .message-group{background:#a4994c;border-color:#8a7a00}
-:root[data-theme="pico"] .message .msg-time{color:#d6cf88}
-:root[data-theme="pico"] .message-attach img{border-color:#8a7a00}
-:root[data-theme="pico"] .message-attach video{border-color:#8a7a00;background:#bdb235}
-:root[data-theme="pico"] .chat-input-row{background:#0000ff;border-top-color:#8a7a00}
-:root[data-theme="pico"] textarea,#main[data-theme="pico"] input{background:#9f9020;color:#fff6a8;border-color:#8a7a00}
-:root[data-theme="pico"] .rooms-list .room:hover{background:rgb(6, 194, 0)}
-/* Lavender specific component surfaces for readability */
-:root[data-theme="lavender"] .chat-history{background:#241e3a;border-color:#6b5ca5}
-:root[data-theme="lavender"] .message{background:#2f2850;border-color:#6b5ca5}
-:root[data-theme="lavender"] .message-group{background:#2f2850;border-color:#6b5ca5}
-:root[data-theme="lavender"] .message .msg-time{color:#c9bdf2}
-:root[data-theme="lavender"] .message-attach img{border-color:#6b5ca5}
-:root[data-theme="lavender"] .message-attach video{border-color:#6b5ca5;background:#1f1a2e}
-:root[data-theme="lavender"] .chat-input-row{background:#2a2340;border-top-color:#6b5ca5}
-:root[data-theme="lavender"] textarea,#main[data-theme="lavender"] input{background:#352b57;color:#efeaff;border-color:#6b5ca5}
-:root[data-theme="lavender"] .rooms-list .room:hover{background:rgba(255, 255, 255, 0)}
 .top-user-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .top-user-center .user-line{display:flex;align-items:center;gap:8px;font-weight:600}
 .top-user-center .user-line img{width:40px;height:40px;object-fit:cover;object-position:center;border:2px solid var(--border);border-radius:0;aspect-ratio:1/1}
@@ -106,189 +45,6 @@ body{background:var(--bg);margin:0;padding:10px;color:var(--text)}
 .topbtn.topbtn-highlight{color:var(--link);border-color:var(--link);box-shadow:0 0 8px rgba(0,0,0,0.35);}
 .topbtn:hover{filter:brightness(1.12)}
 .topbtn.active{box-shadow:0 0 0 2px var(--link) inset,0 0 4px rgba(0,0,0,0.4);background:var(--surface2);}
-:root[data-theme="dark"] .topbtn{background:var(--panel);border-color:var(--border)}
-:root[data-theme="dark"] .topbtn.active{background:var(--surface2)}
-:root[data-theme="forest"] .topbtn{background:#2f4b3d;border-color:#4d715c}
-:root[data-theme="forest"] .topbtn.active{background:#3d6e4a}
-:root[data-theme="pico"] .topbtn{background:#ea00ff;border-color:#8a7a00;color:#fff6a8}
-:root[data-theme="pico"] .topbtn.active{background:#8a7a00}
-:root[data-theme="lavender"] .topbtn{background:#2a2340;border-color:#6b5ca5;color:#efeaff}
-:root[data-theme="lavender"] .topbtn.active{background:#3f3566}
-/* Tropical Ocean theme overrides (tropical/ocean palette) */
-:root[data-theme="tropical"]{
-	--bg:#06283d;        /* deep ocean background */
-	--panel:#0b3a54;     /* panel slightly lighter */
-	--border:#2e8fb5;    /* teal/sea border */
-	--text:#e8f7ff;      /* near-white ocean text */
-	--muted:#9ed7f0;     /* muted seafoam */
-	--surface:#0f4a66;   /* primary surface */
-	--surface2:#1b6b8a;  /* secondary gradient */
-	--link:#5ec7ff;      /* bright ocean link */
-	--bg-active:var(--link);
-}
-/* Tropical Ocean: soft marine gradient for topbar */
-:root[data-theme="tropical"] #topbar{background:linear-gradient(#0b3a54,#06283d)}
-/* Tropical Ocean specific component surfaces for readability */
-:root[data-theme="tropical"] .chat-history{background:#062a3b;border-color:#2e8fb5}
-:root[data-theme="tropical"] .message{background:#0e3b52;border-color:#2e8fb5}
-:root[data-theme="tropical"] .message-group{background:#0e3b52;border-color:#2e8fb5}
-:root[data-theme="tropical"] .message .msg-time{color:#9ed7f0}
-:root[data-theme="tropical"] .message-attach img{border-color:#2e8fb5}
-:root[data-theme="tropical"] .message-attach video{border-color:#2e8fb5;background:#06283d}
-:root[data-theme="tropical"] .chat-input-row{background:#0b3a54;border-top-color:#2e8fb5}
-:root[data-theme="tropical"] textarea,#main[data-theme="tropical"] input{background:#0f4a66;color:#e8f7ff;border-color:#2e8fb5}
-:root[data-theme="tropical"] .rooms-list .room:hover{background:rgba(94, 199, 255, 0)}
-:root[data-theme="tropical"] .topbtn{background:#0b3a54;border-color:#2e8fb5;color:#e8f7ff}
-:root[data-theme="tropical"] .topbtn.active{background:#1b6b8a}
-
-/* Deep Ocean theme overrides (darker / pure blue palette) */
-:root[data-theme="deep-ocean"]{
-	/* Navy-based deep ocean (reduced green undertones) */
-	--bg:#00112b;        /* very deep navy background */
-	--panel:#041f3b;     /* dark navy panels (cool, low-green) */
-	--border:#173a7a;    /* desaturated strong navy border */
-	--text:#eaf6ff;      /* near-white text */
-	--muted:#7f98c2;     /* muted cool blue for secondary text */
-	--surface:#02172c;   /* primary surface (deep navy) */
-	--surface2:#062a4f;  /* secondary surface (deeper navy) */
-	--link:#3b82ff;      /* bright azure link */
-	--bg-active:var(--link);
-}
-/* Deep Ocean: navy gradient for topbar */
-:root[data-theme="deep-ocean"] #topbar{background:linear-gradient(#0a2745,#00112b)}
-/* Deep Ocean specific component surfaces for readability (navy palette) */
-:root[data-theme="deep-ocean"] .chat-history{background:#001028;border-color:var(--border)}
-:root[data-theme="deep-ocean"] .message{background:#032034;border-color:var(--border)}
-:root[data-theme="deep-ocean"] .message-group{background:#032034;border-color:var(--border)}
-:root[data-theme="deep-ocean"] .message .msg-time{color:var(--muted)}
-:root[data-theme="deep-ocean"] .message-attach img{border-color:var(--border)}
-:root[data-theme="deep-ocean"] .message-attach video{border-color:var(--border);background:var(--bg)}
-:root[data-theme="deep-ocean"] .chat-input-row{background:var(--panel);border-top-color:var(--border)}
-:root[data-theme="deep-ocean"] textarea,#main[data-theme="deep-ocean"] input{background:var(--surface);color:var(--text);border-color:var(--border)}
-:root[data-theme="deep-ocean"] .rooms-list .room:hover{background:rgba(59,130,255,0.06)}
-:root[data-theme="deep-ocean"] .topbtn{background:var(--panel);border-color:var(--border);color:var(--text)}
-:root[data-theme="deep-ocean"] .topbtn.active{background:var(--surface2)}
-
-/* Crimson Red theme overrides (warm/crimson palette) */
-:root[data-theme="crimson"]{
-	--bg:#2a0b0b;        /* deep maroon background */
-	--panel:#3b0f12;     /* panel slightly lighter */
-	--border:#b33a3a;    /* crimson border */
-	--text:#fff6f6;      /* near-white text */
-	--muted:#f0b4b4;     /* muted pink */
-	--surface:#4a1517;   /* primary surface */
-	--surface2:#6a1f22;  /* secondary gradient */
-	--link:#ff6b6b;      /* bright crimson link */
-	--bg-active:var(--link);
-}
-/* Crimson: warm gradient for topbar */
-:root[data-theme="crimson"] #topbar{background:linear-gradient(#3b0f12,#2a0b0b)}
-/* Crimson specific component surfaces for readability */
-:root[data-theme="crimson"] .chat-history{background:#24090a;border-color:#b33a3a}
-:root[data-theme="crimson"] .message{background:#310c0d;border-color:#b33a3a}
-:root[data-theme="crimson"] .message-group{background:#310c0d;border-color:#b33a3a}
-:root[data-theme="crimson"] .message .msg-time{color:#f0b4b4}
-:root[data-theme="crimson"] .message-attach img{border-color:#b33a3a}
-:root[data-theme="crimson"] .message-attach video{border-color:#b33a3a;background:#2a0b0b}
-:root[data-theme="crimson"] .chat-input-row{background:#3b0f12;border-top-color:#b33a3a}
-:root[data-theme="crimson"] textarea,#main[data-theme="crimson"] input{background:#4a1517;color:#fff6f6;border-color:#b33a3a}
-:root[data-theme="crimson"] .rooms-list .room:hover{background:rgba(255, 107, 107, 0)}
-:root[data-theme="crimson"] .topbtn{background:#3b0f12;border-color:#b33a3a;color:#fff6f6}
-:root[data-theme="crimson"] .topbtn.active{background:#6a1f22}
-/* Haxx0r theme: duplicate of Crimson Red (clone) */
-:root[data-theme="haxx0r"]{
-	--bg:#000000;        /* deep maroon background */
-	--panel:#000000;     /* panel slightly lighter */
-	--border:#000000;    /* crimson border */
-	--text:#00f00c;      /* near-white text */
-	--muted:#00ff0d;     /* muted pink */
-	--surface:#000000;   /* primary surface */
-	--surface2:#000000;  /* secondary gradient */
-	--link:#0f8100;      /* bright crimson link */
-	--bg-active:var(--link);
-}
-/* Haxx0r: warm gradient for topbar (same as crimson) */
-:root[data-theme="haxx0r"] #topbar{background:linear-gradient(#000000,#000000)}
-/* Haxx0r specific component surfaces (copied from crimson) */
-:root[data-theme="haxx0r"] .chat-history{background:#000000;border-color:#00cf0a}
-:root[data-theme="haxx0r"] .message{background:#000000;border-color:#00cf0a}
-:root[data-theme="haxx0r"] .message-group{background:#000000;border-color:#00f00c}
-:root[data-theme="haxx0r"] .message .msg-time{color:#00f00c}
-:root[data-theme="haxx0r"] .message-attach img{border-color:#00f00c}
-:root[data-theme="haxx0r"] .message-attach video{border-color:#00f00c;background:#000000}
-:root[data-theme="haxx0r"] .chat-input-row{background:#000000;border-top-color:#00f00c}
-:root[data-theme="haxx0r"] textarea,#main[data-theme="haxx0r"] input{background:#000000;color:#00f00c;border-color:#00f00c}
-:root[data-theme="haxx0r"] .rooms-list .room:hover{background:rgba(255, 107, 107, 0)}
-:root[data-theme="haxx0r"] .topbtn{background:#000000;border-color:#00f00c;color:#00f00c}
-:root[data-theme="haxx0r"] .topbtn.active{background:#000000}
-/* Lesbian theme (orange → pink gradient across UI) */
-:root[data-theme="lesbian"]{
-	--bg:rgb(255, 153, 0);        /* pale warm background (fallback) */
-	--panel:#ff7288;     /* light panel (fallback) */
-	--border:#ffd6a1;    /* medium warm orange border */
-	--text:#ffffff;      /* white text for surfaces */
-	--muted:#ffbfc9;     /* medium muted pink */
-	--surface:#ff6d79;   /* medium pink surface (fallback) */
-	--surface2:#ff8629;  /* medium warm orange secondary (fallback) */
-	--link:#ff7a59;      /* coral/orange link (medium) */
-	--grad-start:#ff923f; /* warm orange */
-	--grad-end:#ff6f7b;   /* warm pink */
-	--bg-active:var(--link);
-}
-/* Topbar uses the main lesbian gradient */
-:root[data-theme="lesbian"] #topbar{background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
-/* Page background gradient */
-:root[data-theme="lesbian"] body{background:linear-gradient(180deg,var(--grad-start) 0%,var(--grad-end) 100%)}
-/* Apply gradient to main panels, messages and controls */
-:root[data-theme="lesbian"] .chat-history{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
-:root[data-theme="lesbian"] .message{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border);color:var(--text)}
-:root[data-theme="lesbian"] .message-group{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}
-:root[data-theme="lesbian"] .message .msg-time{color:var(--muted)}
-:root[data-theme="lesbian"] .message-attach img{border-color:var(--border)}
-:root[data-theme="lesbian"] .message-attach video{border-color:var(--border);background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
-:root[data-theme="lesbian"] .chat-input-row{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-top-color:var(--border)}
-/* Inputs get a subtle gradient and keep readable text */
-:root[data-theme="lesbian"] textarea,#main[data-theme="lesbian"] input{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));color:var(--text);border-color:var(--border)}
-:root[data-theme="lesbian"] .rooms-list .room:hover{background:rgba(255,122,89,0.06)}
-:root[data-theme="lesbian"] .topbtn{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border);color:var(--text)}
-:root[data-theme="lesbian"] .topbtn.active{background:linear-gradient(135deg,var(--grad-end),var(--grad-start))}
-/* Make windows and main containers match the lesbian gradient */
-:root[data-theme="lesbian"] #main{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
-:root[data-theme="lesbian"] .window{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}
-/* MLM theme (clone of the lesbian gradient) */
-:root[data-theme="mlm"]{
-	--bg:#3f8f71;        
-	--panel:#5155ce;    
-	--border:#a1ffdb;   
-	--text:#ffffff;      
-	--muted:#cffcff;    
-	--surface:#5155ce;  
-	--surface2:#3f8f71; 
-	--link:#5bd0ac;     
-	--grad-start:#3f8f71; 
-	--grad-end:#5155ce;  
-	--bg-active:var(--link);
-}
-/* Topbar uses the main mlm gradient */
-:root[data-theme="mlm"] #topbar{background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
-/* Page background gradient */
-:root[data-theme="mlm"] body{background:linear-gradient(180deg,var(--grad-start) 0%,var(--grad-end) 100%)}
-/* Apply gradient to main panels, messages and controls */
-:root[data-theme="mlm"] .chat-history{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
-:root[data-theme="mlm"] .message{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border);color:var(--text)}
-:root[data-theme="mlm"] .message-group{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}
-:root[data-theme="mlm"] .message .msg-time{color:var(--muted)}
-:root[data-theme="mlm"] .message-attach img{border-color:var(--border)}
-:root[data-theme="mlm"] .message-attach video{border-color:var(--border);background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
-:root[data-theme="mlm"] .chat-input-row{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-top-color:var(--border)}
-/* Inputs get a subtle gradient and keep readable text */
-:root[data-theme="mlm"] textarea,#main[data-theme="mlm"] input{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));color:var(--text);border-color:var(--border)}
-:root[data-theme="mlm"] .rooms-list .room:hover{background:rgba(255,122,89,0.06)}
-:root[data-theme="mlm"] .topbtn{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border);color:var(--text)}
-:root[data-theme="mlm"] .topbtn.active{background:linear-gradient(135deg,var(--grad-end),var(--grad-start))}
-/* Make windows and main containers match the mlm gradient */
-:root[data-theme="mlm"] #main{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
-:root[data-theme="mlm"] .window{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}
 .speed-dial-wrapper{position:relative;display:flex;align-items:center;margin-left:0}
 .speed-dial-wrapper .topbtn{margin-right:0;}
 .speed-dial-btn[disabled]{opacity:0.6;cursor:not-allowed;filter:none}
@@ -347,7 +103,6 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 #main{margin-top:12px;padding:12px;border:3px solid var(--border);background:var(--surface);min-height:480px;display:flex;flex-direction:column;height:calc(100vh - 96px);overflow:hidden;color:var(--text)}
 
 .window{border:2px solid var(--border);background:linear-gradient(var(--surface),var(--surface2));padding:10px;display:inline-block;color:var(--text)}
-:root[data-theme="forest"] .window{box-shadow:0 2px 8px rgba(0,0,0,0.55)}
 .room-settings-layout{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
 .room-settings-nav{flex:0 0 220px;min-width:200px;display:flex;flex-direction:column;gap:8px;align-self:flex-start;position:sticky;top:12px}
 .room-settings-nav-header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:700}
@@ -548,10 +303,6 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .reaction-reply-btn{border:1px solid var(--border);background:var(--panel);color:var(--text);padding:4px 10px;font-size:12px;cursor:pointer}
 .reaction-reply-btn:hover{filter:brightness(1.08)}
 
-/* dark theme: message card surface */
-:root[data-theme="dark"] .message{border-color:#333;background:#181818}
-:root[data-theme="dark"] .message-group{border-color:#333;background:#181818}
-
 /* friends list: name bold, status smaller under name */
 .rooms-list .friend{display:flex;align-items:center;padding:6px;gap:8px;border:1px solid var(--border);margin-bottom:6px;cursor:pointer;background:var(--surface2);transition:background 0.15s ease, transform 0.15s ease}
 .rooms-list .friend:hover{background:var(--surface);transform:translateX(2px)}
@@ -567,12 +318,19 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .friend-preview-wrapper{margin-top:10px;max-width:340px}
 .friend-preview-label{font-size:12px;text-transform:uppercase;letter-spacing:0.08em;font-weight:700;color:var(--muted);margin-bottom:4px}
 .friend-request-preview{display:flex;flex-direction:column;gap:8px;border-right:0;padding-right:0}
-.friend-request-preview .friend{margin-bottom:0;gap:8px;border:1px solid var(--border);background:var(--surface2);padding:6px;align-items:flex-start}
+.friend-request-preview .friend{display:flex;margin-bottom:0;gap:8px;border:1px solid var(--border);background:var(--surface2);padding:6px 148px 6px 6px;align-items:center;min-height:54px}
+.friend-request-preview .friend .avatar{width:40px;height:40px;object-fit:cover;object-position:center;border-radius:0;display:block;aspect-ratio:1/1;flex:0 0 40px;min-width:40px;max-width:none;border:1px solid var(--border)}
 .friend-request-preview .friend .friend-meta{display:flex;flex-direction:column}
+.friend-request-preview .friend .friend-meta{flex:1 1 auto;min-width:0}
 .friend-request-preview .friend:hover{background:var(--surface)}
-.friend-name-row{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700}
+.friend-name-row{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;min-width:0}
+.friend-name-row .friend-name{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .friend-name-row .presence-dot{width:12px;height:12px;margin:0}
-.friend-status-row{display:flex;align-items:center;font-size:12px;margin-top:4px}
+.friend-status-row{display:flex;align-items:center;gap:6px;font-size:12px;margin-top:4px;min-width:0}
+.friend-status-row .friend-status{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.friend-request-entry{align-items:center}
+.friend-request-actions{opacity:1;pointer-events:auto;transform:none;top:6px;right:6px;gap:6px;background:transparent;border:0;padding:0}
+.friend-request-actions button{min-width:74px}
 .friend-preview-loading,.friend-preview-empty{padding:6px;border:1px dashed var(--border);background:var(--surface2);font-size:13px;color:var(--muted)}
 .friend-preview-empty{font-style:italic}
 .friend-request-error{margin-top:4px;color:#b3261e;font-size:13px}
@@ -614,15 +372,10 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 /* make chat area a column so history can grow and input stays at bottom */
 .chat-area{display:flex;flex-direction:column;flex:1}
 .chat-history{flex:1;overflow:auto;padding:8px;border:1px solid #eee;background:#fafafa;min-height:0}
-:root[data-theme="dark"] .channel-welcome-header{border-color:rgba(255,255,255,0.12);color:#ddd}
 .channel-welcome-header{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid rgba(0, 0, 0, 0);margin-top:18px}
 .channel-welcome-header h2{margin:0;font-size:25px;font-weight:600}
 .channel-welcome-header.loading h2{font-size:13px;font-weight:400}
-:root[data-theme="dark"] .chat-loading{color:#bbb}
 .chat-loading{padding:10px 4px;color:#666;font-size:13px}
-:root[data-theme="dark"] .chat-history{border-color:#333;background:#151515}
-:root[data-theme="pico"] .chat-history{border-color:#8a7a00;background:#2b2700}
-:root[data-theme="lavender"] .chat-history{border-color:#6b5ca5;background:#241e3a}
 .chat-input-row{border-top:0;padding:8px;display:flex;align-items:center;gap:8px;min-width:0}
 .reply-preview{border:1px solid var(--border);background:var(--surface2);padding:8px;margin-bottom:6px;display:flex;flex-direction:column;gap:4px;position:relative}
 .reply-preview[hidden]{display:none}
@@ -657,11 +410,7 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .channels-list .channel{padding:6px;border:1px solid var(--border);margin-bottom:6px;cursor:pointer;background:var(--panel);font-size:14px;transition:background 0.15s ease, transform 0.15s ease}
 .channels-list .channel:hover{background:var(--surface);transform:translateX(2px)}
 .channels-list .channel.active{background:var(--bg-active)}
-:root[data-theme="pico"] .channels-list .channel.unread{font-weight:900}
-:root[data-theme="lavender"] .channels-list .channel.unread{font-weight:900}
 .channels-list .channel.unread{font-weight:900}
-:root[data-theme="pico"] .channels-list .channel.active{background:var(--bg-active)}
-:root[data-theme="lavender"] .channels-list .channel.active{background:var(--bg-active)}
 .channels-list .channel.voice{border-style:dashed;font-style:italic}
 .channel-participants{font-size:11px;color:var(--muted);padding-left:28px;margin:0 0 6px;line-height:1.3;display:none}
 .channel-participant{display:flex;align-items:center;gap:6px;padding:2px 0;font-size:12px;color:var(--text)}
@@ -702,9 +451,6 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .banner-panel{padding:0;overflow:hidden}
 .banner-panel img{width:100%;height:60%;object-fit:cover;display:block;border:0;margin:0;padding:0}
 .banner-panel .room-banner-name{padding:8px;text-align:center;font-weight:700;background:var(--panel);color:var(--text)}
-:root[data-theme="forest"] .panel{box-shadow:0 2px 6px rgba(0,0,0,0.5)}
-:root[data-theme="pico"] .panel{box-shadow:0 2px 6px rgba(0,0,0,0.35)}
-:root[data-theme="lavender"] .panel{box-shadow:0 2px 6px rgba(0,0,0,0.45)}
 .room-view{flex:1;display:flex;flex-direction:column;min-height:0;min-width:0}
 .input-panel{margin-bottom:0}
 .input-panel{margin-bottom:0;flex:0 0 auto}
@@ -715,7 +461,6 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .friend-unread[hidden]{display:none!important}
 
 .rooms-list .room:hover{background:rgba(0,0,0,0.06)}
-:root[data-theme="dark"] .rooms-list .room:hover{background:rgba(255,255,255,0.08)}
 
 .message{border:1px solid #ddd;padding:2px 6px;margin-bottom:4px}
 
@@ -723,7 +468,6 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 #room-settings-btn{margin-bottom:6px}
 
 .btn{padding:6px 8px;border:2px solid var(--border);background:var(--panel);cursor:pointer;color:var(--text)}
-:root[data-theme="forest"] .btn{border-color:#2d5a2d}
 /* red danger button variant */
 .btn.btn-danger{ background:#c33; color:#fff; border-color:#900 }
 
@@ -764,10 +508,6 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 
 /* Make the blogs list scrollable within the page */
 #blogs-list{flex:1;overflow:auto;padding:8px;border:1px solid var(--border);background:var(--surface);min-height:0}
-:root[data-theme="dark"] #blogs-list{border-color:#333;background:#1a1a1a}
-:root[data-theme="forest"] #blogs-list{border-color:var(--border);background:#2a443a}
-:root[data-theme="pico"] #blogs-list{border-color:var(--border);background:#2b2700}
-:root[data-theme="lavender"] #blogs-list{border-color:var(--border);background:#241e3a}
 
 .blogs-layout{flex:1;min-height:0}
 .blogs-panel{display:flex;flex-direction:column;flex:3;min-height:0}
@@ -880,15 +620,15 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .mini-profile-card{position:fixed;top:0;left:0;width:calc(1.2 * var(--members-panel-width, 240px));aspect-ratio:2 / 3;display:none;flex-direction:column;background:var(--surface);border:2px solid var(--border);box-shadow:0 12px 24px rgba(0,0,0,0.35);z-index:400;overflow:hidden;color:var(--text);pointer-events:none}
 .mini-profile-card.visible{display:flex;pointer-events:auto}
 .mini-profile-banner{position:relative; flex:0 0 25% !important;background:var(--panel);overflow:visible}
-.mini-profile-banner img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block}
-.mini-profile-avatar{position:absolute;top:50%;transform:translateY(60px);left:36px;width:90px!important;height:90px!important;max-width:90px;max-height:90px;aspect-ratio:1/1;object-fit:cover;border-radius:0!important;border:2px solid var(--surface);box-shadow:0 2px 6px rgba(0,0,0,0.4);z-index:10}
+.mini-profile-banner > img:not(.mini-profile-avatar){position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block}
+.mini-profile-banner .mini-profile-avatar{position:absolute;top:50%;transform:translateY(0px);left:13px;width:90px!important;height:90px!important;max-width:90px;max-height:90px;aspect-ratio:1/1;object-fit:cover;border-radius:0!important;border:2px solid var(--surface);box-shadow:0 2px 6px rgba(0,0,0,0.4);z-index:10}
 .mini-profile-body{position:relative;flex:1;display:flex;flex-direction:column;padding:54px 14px 14px;gap:8px;min-height:0}
 .mini-profile-name-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .mini-profile-name-block{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 auto;min-width:0}
 .mini-profile-name{font-weight:700;word-break:break-word;overflow-wrap:anywhere}
 .mini-profile-status-wrap{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);flex-wrap:wrap;min-width:0;max-width:100%;word-break:break-word;overflow-wrap:anywhere;margin-left:auto;justify-content:flex-end;text-align:right}
 .mini-profile-status-wrap span:last-child{word-break:break-word;overflow-wrap:anywhere}
-.mini-profile-roles-floating{position:absolute;top:5px;left:95px;right:5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;pointer-events:auto}
+.mini-profile-roles-floating{position:absolute;top:5px;left:115px;right:5px;display:flex;flex-wrap:wrap;align-items:center;gap:6px;pointer-events:auto}
 .mini-profile-role{display:inline-flex;align-items:center;padding:2px 8px;font-size:12px;font-weight:600;line-height:1.3;border:1px solid transparent;background:var(--surface2);color:var(--text)}
 .mini-profile-role-default{border-color:var(--border);color:var(--muted)}
 .mini-profile-role-more{display:inline-flex;align-items:center;justify-content:center;min-width:15px;max-width:15px;padding:2px 10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-weight:700;cursor:pointer;flex:0 0 auto}
@@ -908,9 +648,10 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .myspace-edit-header-actions{display:flex;gap:8px}
 
 /* invite row styling */
-.invite-row{display:flex;align-items:center;gap:8px;padding:6px;border-bottom:1px solid #eee}
-.invite-room-icon,.invite-sender-icon{width:36px;height:36px;object-fit:cover;border:1px solid #ccc}
+.invite-row{position:relative;display:flex;align-items:center;gap:8px;padding:6px 148px 6px 6px;margin-bottom:8px;border:1px solid var(--border);background:var(--surface2);min-height:54px}
+.invite-room-icon,.invite-sender-icon{width:36px;height:36px;object-fit:cover;border:1px solid #ccc;flex:0 0 36px}
 .invite-room-name,.invite-sender-name{font-weight:600;margin-right:4px}
+.invite-action-panel{opacity:1;pointer-events:auto;transform:none;top:6px;right:6px;background:transparent;border:0;padding:0;gap:6px}
 
 /* Blog media sizing */
 .blog-body img{ max-width:100%; height:auto; display:block; margin-top:6px; border:1px solid var(--border); }
@@ -941,30 +682,3 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .voice-popup.voice-popup-fullscreen .voice-popup-header{cursor:default}
 .voice-popup.voice-popup-fullscreen .voice-popup-body{padding-bottom:130px}
 .voice-popup.voice-popup-fullscreen .voice-floating-panel{bottom:10px}
-
-/* Cheeto Orange theme additions (variables placed here for simplicity) */
-:root[data-theme="cheeto"]{
-	--bg:#e07502;       /* deep burnt background */
-	--panel:#ff891f;    /* vivid cheeto orange panel */
-	--border:#cc5c00;   /* medium burnt orange border */
-	--text:#fff5e6;     /* warm off-white text */
-	--muted:#ffd1a3;    /* light peach muted text */
-	--surface:#d96500;  /* darker mid orange surface */
-	--surface2:#e97700; /* secondary gradient stop */
-	--link:#ffb347;     /* light orange accent */
-	--bg-active:#ffb347; /* active channel color for cheeto */
-}
-:root[data-theme="cheeto"] #topbar{background:linear-gradient(#ff9c3d,#d96500)}
-:root[data-theme="cheeto"] .chat-history{background:#e46f14;border-color:#cc5c00}
-:root[data-theme="cheeto"] .message{background:#d97422;border-color:#cc5c00}
-:root[data-theme="cheeto"] .message .msg-time{color:#ffd1a3}
-:root[data-theme="cheeto"] .message-attach img{border-color:#cc5c00}
-:root[data-theme="cheeto"] .message-attach video{border-color:#cc5c00;background:#3a1e00}
-:root[data-theme="cheeto"] .chat-input-row{background:#ff891f;border-top-color:#cc5c00}
-:root[data-theme="cheeto"] textarea,#main[data-theme="cheeto"] input{background:#d96500;color:#fff5e6;border-color:#cc5c00}
-:root[data-theme="cheeto"] .rooms-list .room:hover{background:rgba(255,137,31,0.12)}
-:root[data-theme="cheeto"] .topbtn{background:#ff891f;border-color:#cc5c00;color:#fff5e6}
-:root[data-theme="cheeto"] .topbtn.active{background:#d96500}
-:root[data-theme="cheeto"] .panel{box-shadow:0 2px 6px rgba(255, 113, 24, 0.4)}
-:root[data-theme="cheeto"] #blogs-list{border-color:var(--border);background:#2a1200}
-:root[data-theme="cheeto"] .channels-list .channel.active{background:var(--bg-active)}

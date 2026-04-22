@@ -295,7 +295,7 @@ function getApiPolicy(path, method){
 }
 
 async function fetchJson(url, method, headers, body){
-  const res = await fetch(url, { method, headers, body });
+  const res = await fetch(url, { method, headers, body, credentials: 'same-origin' });
   const data = await res.json();
   if(!res.ok) throw data;
   return data;

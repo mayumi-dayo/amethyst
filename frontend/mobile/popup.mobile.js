@@ -1,9 +1,16 @@
 import { getMobileShared } from '/mobile/shared.mobile.js';
+import {
+	transitionMobileProfilePopupIntoView,
+	transitionMobileProfilePopupOutOfView
+} from '/mobile/animationcontroller.mobile.js';
 
 let activeMessageEditModal = null;
 let activeMessageDeleteModal = null;
 let activeMessageActionModal = null;
 let activeFriendActionModal = null;
+let activeProfileModal = null;
+let activeProfileModalWindow = null;
+let activeProfileModalToken = 0;
 
 let mobileMessageLongPressBound = false;
 let mobileFriendLongPressBound = false;
@@ -227,6 +234,77 @@ export function closeMessageDeleteModal(){
 		}
 		activeMessageDeleteModal.remove();
 		activeMessageDeleteModal = null;
+	}
+}
+
+export async function closeUserProfileModal(immediate=false){
+	if(!activeProfileModal) return;
+	const backdrop = activeProfileModal;
+	const popupWindow = activeProfileModalWindow;
+	activeProfileModal = null;
+	activeProfileModalWindow = null;
+	activeProfileModalToken += 1;
+	if(typeof backdrop._escHandler === 'function'){
+		document.removeEventListener('keydown', backdrop._escHandler);
+	}
+	if(immediate){
+		backdrop.remove();
+		return;
+	}
+	try{
+		await transitionMobileProfilePopupOutOfView(backdrop, popupWindow);
+	}finally{
+		backdrop.remove();
+	}
+}
+
+export async function openUserProfileModal(userUuid, options={}){
+	const { t, renderUserProfile, closeEmojiPicker, closeReactionTooltip } = shared();
+	const normalizedUuid = String(userUuid || '').trim();
+	if(!normalizedUuid) return;
+	closeEmojiPicker();
+	closeReactionTooltip();
+	closeMessageEditModal();
+	closeMessageDeleteModal();
+	closeMessageActionModal();
+	closeFriendActionModal();
+	if(activeProfileModal){
+		await closeUserProfileModal(true);
+	}
+	const token = activeProfileModalToken + 1;
+	activeProfileModalToken = token;
+	const backdrop = document.createElement('div');
+	backdrop.className = 'message-edit-backdrop mobile-profile-popup-backdrop';
+	const popupWindow = document.createElement('div');
+	popupWindow.className = 'window mobile-profile-popup-window';
+	const content = document.createElement('div');
+	content.className = 'mobile-profile-popup-scroll';
+	content.innerHTML = `<div class="mobile-profile-popup-loading">${t('loading') || 'Loading...'}</div>`;
+	popupWindow.appendChild(content);
+	backdrop.appendChild(popupWindow);
+	const close = ()=>{ if(activeProfileModal === backdrop){ void closeUserProfileModal(); } };
+	backdrop._escHandler = (ev)=>{
+		if(ev.key === 'Escape'){
+			ev.preventDefault();
+			close();
+		}
+	};
+	backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
+	document.addEventListener('keydown', backdrop._escHandler);
+	document.body.appendChild(backdrop);
+	activeProfileModal = backdrop;
+	activeProfileModalWindow = popupWindow;
+	const renderPromise = renderUserProfile(content, normalizedUuid, {
+		popupMode: true,
+		roomContext: options.roomContext || '',
+		onBack: close
+	});
+	await transitionMobileProfilePopupIntoView(backdrop, popupWindow);
+	try{
+		await renderPromise;
+	}catch(e){
+		if(activeProfileModalToken !== token || activeProfileModal !== backdrop) return;
+		content.innerHTML = `<div class="mobile-profile-popup-loading">${t('profile_load_failed') || 'Failed to load profile.'}</div>`;
 	}
 }
 

@@ -1,4 +1,4 @@
-import { getMobileShared } from '/mobile/shared.mobile.js';
+import { getUniversalShared } from '/universal/shared.js';
 
 let lastActivityEmit = 0;
 let typingTimer = null;
@@ -24,7 +24,7 @@ function ensureFriendStatusTextEl(container){
 }
 
 export function emitActivity(){
-	const { socket } = getMobileShared();
+	const { socket } = getUniversalShared();
 	if(!socket || !socket.connected) return;
 	const now = Date.now();
 	if(now - lastActivityEmit < 5000) return;
@@ -33,7 +33,7 @@ export function emitActivity(){
 }
 
 export function bindTypingTelemetry(){
-	const { socket } = getMobileShared();
+	const { socket } = getUniversalShared();
 	if(!socket || socket.__typingTelemetryBound) return;
 	socket.__typingTelemetryBound = true;
 	socket.on('typing:start', (data)=>{
@@ -51,7 +51,7 @@ export function bindTypingTelemetry(){
 }
 
 export function emitTyping(roomId, channel){
-	const { socket } = getMobileShared();
+	const { socket } = getUniversalShared();
 	if(!socket || !socket.connected || !roomId || !channel) return;
 	try{
 		socket.emit('typing:start', { roomId, channel });
@@ -63,7 +63,7 @@ export function emitTyping(roomId, channel){
 }
 
 function updateTypingIndicator(data){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	if(!data || !data.roomId || !data.channel) return;
 	const { roomId, channel, uuid, isTyping } = data;
 	console.log('updateTypingIndicator', { roomId, channel, uuid, isTyping });
@@ -96,7 +96,7 @@ export async function renderTypingIndicator(roomId, channel){
 		escapeHtmlAttr,
 		getRenderMessagesSelected,
 		getCurrentDmRoomId
-	} = getMobileShared();
+	} = getUniversalShared();
 	let indicatorId;
 	if(channel === 'dm'){
 		const routeName = (location.hash || '').replace('#','') || 'rooms';
@@ -185,7 +185,7 @@ export function presenceEntryIsOnline(entry){
 }
 
 export function updatePresenceIndicators(){
-	const { state, updateMembersPanelGrouping } = getMobileShared();
+	const { state, updateMembersPanelGrouping } = getUniversalShared();
 	try{
 		const map = state._presence || {};
 		document.querySelectorAll('.friend').forEach(el=>{
@@ -217,7 +217,7 @@ export function updatePresenceIndicators(){
 }
 
 export function computePresenceDisplay(user){
-	const { state, t } = getMobileShared();
+	const { state, t } = getUniversalShared();
 	const labels = {
 		active: t('status_active_label') || 'active',
 		idle: t('status_idle_label') || 'idle',
@@ -247,7 +247,7 @@ export function computePresenceDisplay(user){
 }
 
 export function updateProfilePresenceDisplays(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		const cache = state._users || {};
 		document.querySelectorAll('[data-presence-uuid]').forEach(container=>{

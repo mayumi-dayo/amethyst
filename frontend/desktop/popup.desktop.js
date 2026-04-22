@@ -1,8 +1,15 @@
 import { getDesktopShared } from '/desktop/shared.desktop.js';
+import {
+	transitionDesktopProfilePopupIntoView,
+	transitionDesktopProfilePopupOutOfView
+} from '/desktop/animationcontroller.desktop.js';
 
 let activeMessageEditModal = null;
 let activeMessageDeleteModal = null;
 let activeFriendActionModal = null;
+let activeProfileModal = null;
+let activeProfileModalWindow = null;
+let activeProfileModalToken = 0;
 
 function shared(){
 	return getDesktopShared();
@@ -58,6 +65,77 @@ export function closeFriendActionModal(){
 		}
 		activeFriendActionModal.remove();
 		activeFriendActionModal = null;
+	}
+}
+
+export async function closeUserProfileModal(immediate){
+	const backdrop = activeProfileModal;
+	if(!backdrop) return;
+	const popupWindow = activeProfileModalWindow;
+	activeProfileModal = null;
+	activeProfileModalWindow = null;
+	activeProfileModalToken += 1;
+	if(typeof backdrop._escHandler === 'function'){
+		document.removeEventListener('keydown', backdrop._escHandler);
+	}
+	if(immediate){
+		backdrop.remove();
+		return;
+	}
+	try{
+		await transitionDesktopProfilePopupOutOfView(backdrop, popupWindow);
+	}finally{
+		backdrop.remove();
+	}
+}
+
+export async function openUserProfileModal(userUuid, options={}){
+	const { t, renderUserProfile, closeEmojiPicker, closeReactionTooltip } = shared();
+	const normalizedUuid = String(userUuid || '').trim();
+	if(!normalizedUuid) return;
+	closeEmojiPicker();
+	closeReactionTooltip();
+	closeMessageEditModal();
+	closeMessageDeleteModal();
+	closeFriendActionModal();
+	if(activeProfileModal){
+		await closeUserProfileModal(true);
+	}
+	const token = activeProfileModalToken + 1;
+	activeProfileModalToken = token;
+	const backdrop = document.createElement('div');
+	backdrop.className = 'message-edit-backdrop desktop-profile-popup-backdrop';
+	const popupWindow = document.createElement('div');
+	popupWindow.className = 'window desktop-profile-popup-window';
+	const content = document.createElement('div');
+	content.className = 'desktop-profile-popup-scroll';
+	content.innerHTML = `<div class="desktop-profile-popup-loading">${t('loading') || 'Loading...'}</div>`;
+	popupWindow.appendChild(content);
+	backdrop.appendChild(popupWindow);
+	const close = ()=>{ if(activeProfileModal === backdrop){ void closeUserProfileModal(); } };
+	backdrop._escHandler = (ev)=>{
+		if(ev.key === 'Escape'){
+			ev.preventDefault();
+			close();
+		}
+	};
+	backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
+	document.addEventListener('keydown', backdrop._escHandler);
+	document.body.appendChild(backdrop);
+	activeProfileModal = backdrop;
+	activeProfileModalWindow = popupWindow;
+	const renderPromise = renderUserProfile(content, normalizedUuid, {
+		popupMode: true,
+		friendsListId: 'desktop-profile-popup-friends-list',
+		onBack: close,
+		roomContext: options.roomContext || ''
+	});
+	await transitionDesktopProfilePopupIntoView(backdrop, popupWindow);
+	try{
+		await renderPromise;
+	}catch(e){
+		if(activeProfileModalToken !== token || activeProfileModal !== backdrop) return;
+		content.innerHTML = `<div class="desktop-profile-popup-loading">${t('profile_load_failed') || 'Failed to load profile.'}</div>`;
 	}
 }
 

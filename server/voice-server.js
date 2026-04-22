@@ -1,3 +1,6 @@
+const fs = require('fs');
+const https = require('https');
+const path = require('path');
 const WebSocket = require('ws');
 const { v4: uuidv4 } = require('uuid');
 
@@ -6,7 +9,62 @@ const SECRET = process.env.VOICE_SERVER_SECRET || 'matcha-voice-secret';
 const TOKEN_TTL_MS = Number(process.env.VOICE_TOKEN_TTL_MS) || 60 * 1000;
 const HEARTBEAT_INTERVAL_MS = 10000;
 
-const server = new WebSocket.Server({ port: PORT });
+function getStringConfigValue(...values){
+  for(const value of values){
+    if(value === undefined || value === null) continue;
+    const normalized = String(value).trim();
+    if(normalized) return normalized;
+  }
+  return '';
+}
+
+function getBooleanConfigValue(...values){
+  for(const value of values){
+    if(value === undefined || value === null || value === '') continue;
+    if(typeof value === 'boolean') return value;
+    const normalized = String(value).trim().toLowerCase();
+    if(['1', 'true', 'yes', 'on'].includes(normalized)) return true;
+    if(['0', 'false', 'no', 'off'].includes(normalized)) return false;
+  }
+  return null;
+}
+
+function resolveConfigPath(filePath){
+  const normalized = getStringConfigValue(filePath);
+  if(!normalized) return '';
+  return path.isAbsolute(normalized) ? normalized : path.join(__dirname, normalized);
+}
+
+function loadTlsCredentials({ keyPath, certPath, caPath, label }){
+  const resolvedKeyPath = resolveConfigPath(keyPath);
+  const resolvedCertPath = resolveConfigPath(certPath);
+  if(!resolvedKeyPath || !resolvedCertPath){
+    throw new Error(`${label} requires both key and cert paths.`);
+  }
+  const options = {
+    key: fs.readFileSync(resolvedKeyPath),
+    cert: fs.readFileSync(resolvedCertPath)
+  };
+  const resolvedCaPath = resolveConfigPath(caPath);
+  if(resolvedCaPath){
+    options.ca = fs.readFileSync(resolvedCaPath);
+  }
+  return options;
+}
+
+const TLS_KEY_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_KEY_PATH, process.env.TLS_KEY_PATH, process.env.HTTPS_KEY_PATH);
+const TLS_CERT_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_CERT_PATH, process.env.TLS_CERT_PATH, process.env.HTTPS_CERT_PATH);
+const TLS_CA_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_CA_PATH, process.env.TLS_CA_PATH, process.env.HTTPS_CA_PATH);
+const TLS_ENABLED_OVERRIDE = getBooleanConfigValue(process.env.VOICE_SERVER_TLS_ENABLED, process.env.VOICE_SERVER_HTTPS_ENABLED, process.env.TLS_ENABLED, process.env.HTTPS_ENABLED);
+const TLS_ENABLED = TLS_ENABLED_OVERRIDE !== null ? TLS_ENABLED_OVERRIDE : !!(TLS_KEY_PATH && TLS_CERT_PATH);
+const tlsServerOptions = TLS_ENABLED ? loadTlsCredentials({
+  keyPath: TLS_KEY_PATH,
+  certPath: TLS_CERT_PATH,
+  caPath: TLS_CA_PATH,
+  label: 'Voice HTTPS server'
+}) : null;
+const httpServer = tlsServerOptions ? https.createServer(tlsServerOptions) : null;
+const server = new WebSocket.Server(tlsServerOptions ? { server: httpServer } : { port: PORT });
 const tokenStore = new Map(); // token -> { userId, displayName, expiresAt }
 const channelMembers = new Map(); // channelKey -> Set<ws>
 const mainSockets = new Set();
@@ -219,4 +277,10 @@ setInterval(()=>{
   purgeExpiredTokens();
 }, HEARTBEAT_INTERVAL_MS);
 
-log(`Voice server listening on ws://localhost:${PORT}`);
+if(httpServer){
+  httpServer.listen(PORT, ()=>{
+    log(`Voice server listening on wss://localhost:${PORT}`);
+  });
+}else{
+  log(`Voice server listening on ws://localhost:${PORT}`);
+}

@@ -3,42 +3,42 @@ import {
 	NOTIFICATION_SOUND_RECENT_MS,
 	ALLOWED_NOTIFICATION_SOUND_TYPES
 } from '/lib.js';
-import { getMobileShared } from '/mobile/shared.mobile.js';
+import { getUniversalShared } from '/universal/shared.js';
 
 const notificationSoundRecentKeys = new Map();
 
 function browserNotifyKey(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
 	return `pref:browserNotify:${uid}`;
 }
 
 function soundNotifyKey(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
 	return `pref:soundNotify:${uid}`;
 }
 
 function notificationVolumeKey(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
 	return `pref:notifyVolume:${uid}`;
 }
 
 function notificationSoundUrlKey(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
 	return `pref:notifySoundUrl:${uid}`;
 }
 
 function notificationSoundNameKey(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
 	return `pref:notifySoundName:${uid}`;
 }
 
 export function browserNotifyEnabled(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		if(state.user && state.user.dnd) return false;
 		if(state.user && typeof state.user.notifyBrowserGlobal !== 'undefined') return !!state.user.notifyBrowserGlobal;
@@ -49,7 +49,7 @@ export function browserNotifyEnabled(){
 }
 
 export function setBrowserNotifyEnabled(v){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{ localStorage.setItem(browserNotifyKey(), v ? 'true' : 'false'); }catch(e){}
 	try{ if(state.user) state.user.notifyBrowserGlobal = !!v; }catch(e){}
 	if(v && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default'){
@@ -58,7 +58,7 @@ export function setBrowserNotifyEnabled(v){
 }
 
 function soundNotifyEnabledGlobal(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		if(state.user && state.user.dnd) return false;
 		if(state.user && typeof state.user.notifySoundGlobal !== 'undefined') return !!state.user.notifySoundGlobal;
@@ -69,13 +69,13 @@ function soundNotifyEnabledGlobal(){
 }
 
 export function setSoundNotifyEnabledGlobal(v){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{ localStorage.setItem(soundNotifyKey(), v ? 'true' : 'false'); }catch(e){}
 	try{ if(state.user) state.user.notifySoundGlobal = !!v; }catch(e){}
 }
 
 export function getNotificationSoundVolume(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		if(state.user && typeof state.user.notifySoundVolume === 'number'){
 			const num = Number(state.user.notifySoundVolume);
@@ -93,7 +93,7 @@ export function getNotificationSoundVolume(){
 }
 
 export function setNotificationSoundVolume(v){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	let num = Number(v);
 	if(!Number.isFinite(num)) num = 1;
 	num = Math.min(1, Math.max(0, num));
@@ -103,7 +103,7 @@ export function setNotificationSoundVolume(v){
 }
 
 function getNotificationSoundUrl(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		const custom = state.user && state.user.notifySoundCustomUrl;
 		if(custom) return custom;
@@ -116,7 +116,7 @@ function getNotificationSoundUrl(){
 }
 
 export function setNotificationSoundUrl(url){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		const key = notificationSoundUrlKey();
 		if(url) localStorage.setItem(key, url);
@@ -126,7 +126,7 @@ export function setNotificationSoundUrl(url){
 }
 
 function getNotificationSoundName(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		const custom = state.user && state.user.notifySoundCustomName;
 		if(custom) return custom;
@@ -139,7 +139,7 @@ function getNotificationSoundName(){
 }
 
 export function setNotificationSoundName(name){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	try{
 		const key = notificationSoundNameKey();
 		if(name) localStorage.setItem(key, name);
@@ -177,7 +177,7 @@ function stripMarkdown(md=''){
 }
 
 function buildNotificationDisplay(notification){
-	const { t } = getMobileShared();
+	const { t } = getUniversalShared();
 	const type = notification?.type;
 	const data = notification?.data || {};
 	const fallbackSender = data.senderName || data.authorName || data.senderUuid || data.authorUuid || t('someone') || 'Someone';
@@ -259,7 +259,7 @@ function getNotificationChannel(notification){
 }
 
 function isSelfIdle(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	const me = state.user;
 	if(!me || !me.uuid) return false;
 	const presenceEntry = state._presence && state._presence[me.uuid];
@@ -269,7 +269,7 @@ function isSelfIdle(){
 }
 
 function isRoomNotificationSoundEnabled(notification){
-	const { getRoomSettings } = getMobileShared();
+	const { getRoomSettings } = getUniversalShared();
 	const roomId = getNotificationRoomId(notification);
 	if(!roomId) return true;
 	try{
@@ -280,7 +280,7 @@ function isRoomNotificationSoundEnabled(notification){
 }
 
 function isRoomBrowserNotificationEnabled(notification){
-	const { getRoomSettings } = getMobileShared();
+	const { getRoomSettings } = getUniversalShared();
 	const roomId = getNotificationRoomId(notification);
 	if(!roomId) return true;
 	try{
@@ -291,7 +291,7 @@ function isRoomBrowserNotificationEnabled(notification){
 }
 
 function isNotificationFromActiveConversation(notification){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	if(!notification) return false;
 	const roomId = getNotificationRoomId(notification);
 	if(!roomId) return false;
@@ -348,7 +348,7 @@ function maybeShowBrowserNotification(notification){
 }
 
 function handleServerNotification(notification){
-	const { refreshFriendInviteIndicator } = getMobileShared();
+	const { refreshFriendInviteIndicator } = getUniversalShared();
 	if(!notification || !notification.type) return;
 	if(shouldSuppressNotification(notification)) return;
 	try{ maybePlaySoundForNotification(notification); }catch(e){ console.warn('sound notification failed', e); }
@@ -358,10 +358,10 @@ function handleServerNotification(notification){
 	}
 }
 
-export function bindMobileNotificationHandlers(){
-	const { socket } = getMobileShared();
-	if(!socket || socket.__mobileNotificationHandlersBound) return;
-	socket.__mobileNotificationHandlersBound = true;
+export function bindNotificationHandlers(){
+	const { socket } = getUniversalShared();
+	if(!socket || socket.__universalNotificationHandlersBound) return;
+	socket.__universalNotificationHandlersBound = true;
 	socket.on('notification', payload=>{
 		try{ handleServerNotification(payload); }catch(err){ console.warn('notification handler failed', err); }
 	});
@@ -392,7 +392,7 @@ function isLikelyDmRoom(roomId){
 }
 
 export function updateRoomsAndMessagesTopbarIndicators(){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	let hasRoomUnread = false;
 	let hasDmUnread = false;
 	Object.entries(state.unread || {}).forEach(([roomId, count])=>{
@@ -405,7 +405,7 @@ export function updateRoomsAndMessagesTopbarIndicators(){
 }
 
 export function clearPendingScroll(roomId){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	if(!roomId) return;
 	if(state.pendingScroll[roomId]) state.pendingScroll[roomId] = 0;
 	const btn = document.getElementById('unread-indicator');
@@ -413,7 +413,7 @@ export function clearPendingScroll(roomId){
 }
 
 export function renderUnreadIndicator(roomId){
-	const { state } = getMobileShared();
+	const { state } = getUniversalShared();
 	if(!roomId) return;
 	const inputRow = document.querySelector('.chat-input-row');
 	const count = state.pendingScroll[roomId] || 0;

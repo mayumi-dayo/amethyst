@@ -1,5 +1,37 @@
 import { getDesktopShared } from '/desktop/shared.desktop.js';
 
+function localDraftStorageKey(userId, scope, field){
+  return `draft:${userId || 'anon'}:${scope}:${field}`;
+}
+
+function readLocalDraft(shared, scope, field){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    const value = localStorage.getItem(localDraftStorageKey(userId, scope, field));
+    return value === null ? null : value;
+  }catch(e){
+    return null;
+  }
+}
+
+function writeLocalDraft(shared, scope, field, value){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    localStorage.setItem(localDraftStorageKey(userId, scope, field), typeof value === 'string' ? value : String(value ?? ''));
+  }catch(e){}
+}
+
+function clearLocalDraft(shared, scope, field){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    localStorage.removeItem(localDraftStorageKey(userId, scope, field));
+  }catch(e){}
+}
+
+function getMyspaceDraftScope(userId){
+  return `myspace:edit:${userId || 'self'}`;
+}
+
 export async function renderMySpacePage(el){
   const {
     state,
@@ -90,6 +122,14 @@ export async function renderMySpaceEditPage(el){
   } = getDesktopShared();
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
   const user = (await api('/me','GET')).user;
+  const shared = getDesktopShared();
+  const myspaceDraftScope = getMyspaceDraftScope(user.uuid);
+  const draftName = readLocalDraft(shared, myspaceDraftScope, 'name');
+  const draftStatus = readLocalDraft(shared, myspaceDraftScope, 'status');
+  const draftBio = readLocalDraft(shared, myspaceDraftScope, 'bio');
+  const initialName = draftName !== null ? draftName : (user.name || '');
+  const initialStatus = draftStatus !== null ? draftStatus : (user.status || '');
+  const initialBio = draftBio !== null ? draftBio : (user.profile?.text || '');
   const bannerSrc = user.profile?.banner || '/import/defaultProfile.jpg';
   const photoSrc = user.profile?.photo || '/import/defaultProfile.jpg';
   const flag = user.lastCountry ? countryEmoji(user.lastCountry) : '🏴‍☠️';
@@ -127,8 +167,8 @@ export async function renderMySpaceEditPage(el){
           <div id="nameplate-preview" class="friend myspace-edit-nameplate-preview">
             <img class="avatar" src="${escapeHtml(user.profile?.photo || '/import/defaultProfile.jpg')}" alt="avatar" />
             <div class="friend-meta">
-              <div class="friend-name">${escapeHtml(user.name || user.uuid)}</div>
-              <div class="friend-status">${escapeHtml(user.status || '')}</div>
+              <div class="friend-name">${escapeHtml(initialName || user.uuid)}</div>
+              <div class="friend-status">${escapeHtml(initialStatus)}</div>
             </div>
           </div>
           <div class="myspace-nameplate-actions">
@@ -137,15 +177,15 @@ export async function renderMySpaceEditPage(el){
         </div>
         <div class="row">
           <label>${t('change_display_name')}</label>
-          <input id="name-input" class="amethyst-input" value="${escapeHtml(user.name||'')}" />
+          <input id="name-input" class="amethyst-input" value="${escapeHtml(initialName)}" />
         </div>
         <div class="row">
           <label>${t('status')}</label>
-          <input id="status-input" class="amethyst-input" value="${escapeHtml(user.status||'')}" />
+          <input id="status-input" class="amethyst-input" value="${escapeHtml(initialStatus)}" />
         </div>
         <div class="row">
           <label>${t('bio_label')}</label>
-          <textarea id="bio-input" class="amethyst-input" rows="6">${escapeHtml(user.profile?.text||'')}</textarea>
+          <textarea id="bio-input" class="amethyst-input" rows="6">${escapeHtml(initialBio)}</textarea>
         </div>
         <div class="row" style="margin-top:8px;display:flex;align-items:center;gap:8px">
           <input id="bio-image-input" type="file" accept="image/*" style="display:none" />
@@ -172,9 +212,9 @@ export async function renderMySpaceEditPage(el){
           </div>
           <div class="myspace-section">
             <div class="myspace-info">
-              <div class="myspace-name-line"><span id="preview-name">${escapeHtml(user.name||user.uuid)}</span> <span id="preview-status" class="myspace-status">${escapeHtml(user.status||'')}</span></div>
+              <div class="myspace-name-line"><span id="preview-name">${escapeHtml(initialName||user.uuid)}</span> <span id="preview-status" class="myspace-status">${escapeHtml(initialStatus)}</span></div>
               <div class="myspace-uuid">${escapeHtml(user.uuid)}</div>
-              <div id="preview-bio" class="myspace-bio">${bioHtml}</div>
+              <div id="preview-bio" class="myspace-bio">${renderMarkdown(initialBio)}</div>
             </div>
           </div>
         </div>
@@ -274,6 +314,7 @@ export async function renderMySpaceEditPage(el){
       const url = up.url || '';
       const name = f.name || up.name || 'image';
       insertAtCursor(bioTa, `\n![${escapeHtml(name)}](${url})\n`);
+      writeLocalDraft(shared, myspaceDraftScope, 'bio', bioTa.value);
     }catch(e){ alert('upload failed'); }
   });
   document.getElementById('save-myspace').addEventListener('click', async ()=>{
@@ -285,6 +326,9 @@ export async function renderMySpaceEditPage(el){
     const newNameplate = (nameplatePreview && nameplatePreview.dataset.cleared === 'true') ? '' : (nameplatePreview?.dataset.pendingNameplate || user.profile?.nameplate || '');
     try{
       await api('/settings','POST',{ name: newName, status: newStatus, profile: { text: newBio, photo: newPhoto, banner: newBanner, nameplate: newNameplate } });
+      clearLocalDraft(shared, myspaceDraftScope, 'name');
+      clearLocalDraft(shared, myspaceDraftScope, 'status');
+      clearLocalDraft(shared, myspaceDraftScope, 'bio');
       await refreshOwnProfileData();
       location.hash = '#myspace'; renderRoute();
     }catch(e){ alert(e.error||'save failed'); }
@@ -300,12 +344,15 @@ export async function renderMySpaceEditPage(el){
   const previewPhotoImg = document.getElementById('preview-photo-img');
 
   nameInput?.addEventListener('input', (ev) => {
+    writeLocalDraft(shared, myspaceDraftScope, 'name', ev.target.value);
     if(previewName) previewName.textContent = ev.target.value || user.uuid;
   });
   statusInput?.addEventListener('input', (ev) => {
+    writeLocalDraft(shared, myspaceDraftScope, 'status', ev.target.value);
     if(previewStatus) previewStatus.textContent = ev.target.value;
   });
   bioTextarea?.addEventListener('input', (ev) => {
+    writeLocalDraft(shared, myspaceDraftScope, 'bio', ev.target.value);
     if(previewBio) previewBio.innerHTML = renderMarkdown(ev.target.value);
   });
   if(bannerPreview){

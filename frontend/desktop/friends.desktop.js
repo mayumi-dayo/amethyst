@@ -12,6 +12,7 @@ export async function renderFriendsPage(el){
     qsa,
     qs,
     openFriendActionModal,
+    openUserProfilePopup,
     renderRoute,
     getUser,
     setFriendStatusText,
@@ -26,6 +27,46 @@ export async function renderFriendsPage(el){
   const fr = await api('/friends','GET');
   updateFriendInviteIndicatorFromData(fr);
   const friends = fr.friends || [];
+  const renderFriendCardMarkup = ({ uuid, user=null, actionButtons='' }={})=>{
+    const resolvedUuid = user?.uuid || uuid || '';
+    if(!resolvedUuid) return '';
+    const resolvedName = user?.name || resolvedUuid;
+    const resolvedPhoto = user?.profile?.photo || '/import/defaultProfile.jpg';
+    const resolvedStatus = user?.status || '';
+    const presence = user ? computePresenceDisplay(user) : null;
+    return `<div class="friend friend-request-entry" data-uuid="${escapeHtml(resolvedUuid)}">
+      <img class="avatar" src="${escapeHtml(resolvedPhoto)}" alt="avatar"/>
+      <div class="friend-meta">
+        <div class="friend-name-row">
+          <span class="friend-name">${escapeHtml(resolvedName)}</span>
+        </div>
+        <div class="friend-status-row">
+          <span class="presence-dot"${presence ? ` style="background:${escapeHtml(presence.color)}"` : ' hidden'}></span>
+          <span class="friend-status muted">${escapeHtml(resolvedStatus)}</span>
+        </div>
+      </div>
+      ${actionButtons}
+    </div>`;
+  };
+  const hydrateFriendCard = async (cardEl, uuid)=>{
+    if(!cardEl || !uuid) return;
+    try{
+      const user = await getUser(uuid);
+      const img = cardEl.querySelector('.avatar');
+      if(img) img.src = user.profile?.photo || '/import/defaultProfile.jpg';
+      const nameEl = cardEl.querySelector('.friend-name');
+      if(nameEl) nameEl.textContent = user.name || user.uuid;
+      const statusEl = cardEl.querySelector('.friend-status');
+      if(statusEl) setFriendStatusText(statusEl, user.status || '');
+      const presence = computePresenceDisplay(user);
+      const presenceDot = cardEl.querySelector('.presence-dot');
+      if(presenceDot){
+        presenceDot.style.background = presence.color;
+        presenceDot.hidden = false;
+      }
+      applyFriendNameplate(cardEl, user);
+    }catch(e){}
+  };
   el.innerHTML = `
     <div class="layout">
       <div class="side-panel messages-side">
@@ -48,7 +89,10 @@ export async function renderFriendsPage(el){
           </div>
           <h4>${t('invite')}</h4>
           <h4>${t('incoming')||'Incoming requests'}</h4>
-          <div id="incoming">${(fr.incoming||[]).map(i=>`<div>${escapeHtml(i.from)} <button data-id="${i.id}" data-accept="1" class="btn ar">${t('accept')}</button><button data-id="${i.id}" data-accept="0" class="btn ar">${t('decline')}</button></div>`).join('')}</div>
+          <div id="incoming" class="friend-request-preview">${(fr.incoming||[]).map(i=>renderFriendCardMarkup({
+            uuid: i.from,
+            actionButtons: `<div class="msg-action-panel friend-action-panel friend-request-actions"><button type="button" data-id="${i.id}" data-accept="1" class="btn ar">${t('accept')}</button><button type="button" data-id="${i.id}" data-accept="0" class="btn ar">${t('decline')}</button></div>`
+          })).join('')}</div>
           <h4>${t('room_invites')||'Room invites'}</h4>
           <div id="room-invites">${(fr.invites||[]).map(iv=>`<div class="invite-row" data-invite-id="${iv.id}" data-from="${escapeHtml(iv.from)}" data-room-id="${escapeHtml(iv.roomId)}">`+
             `<img class="invite-room-icon" src="/import/defaultProfile.jpg" alt="room"/>`+
@@ -56,7 +100,7 @@ export async function renderFriendsPage(el){
             `<div style="margin:0 6px">${t('from')||'from'}</div>`+
             `<img class="invite-sender-icon" src="/import/defaultProfile.jpg" alt="from"/>`+
             `<div class="invite-sender-name">${escapeHtml(iv.from)}</div>`+
-            `<div style="margin-left:8px"><button data-id="${iv.id}" data-accept="1" class="btn room-invite-act">${t('accept')}</button> <button data-id="${iv.id}" data-accept="0" class="btn room-invite-act">${t('decline')}</button></div>`+
+            `<div class="msg-action-panel invite-action-panel"><button data-id="${iv.id}" data-accept="1" class="btn room-invite-act">${t('accept')}</button><button data-id="${iv.id}" data-accept="0" class="btn room-invite-act">${t('decline')}</button></div>`+
             `</div>`).join('')}</div>
         </div>
       </div>
@@ -74,10 +118,9 @@ export async function renderFriendsPage(el){
     if(friendUuid) openFriendActionModal(friendUuid);
   }));
   qsa('.friend').forEach(f=>f.addEventListener('click', (ev)=>{
+    if(ev.target && typeof ev.target.closest === 'function' && ev.target.closest('button')) return;
     const uid = ev.currentTarget.dataset.uuid; if(!uid) return;
-    try{ sessionStorage.setItem('profile_back', '#friends'); }catch(e){}
-    location.hash = '#user-' + encodeURIComponent(uid);
-    renderRoute();
+    openUserProfilePopup(uid);
   }));
   qsa('.friend').forEach(async fe => {
     const uuid = fe.dataset.uuid;
@@ -88,6 +131,10 @@ export async function renderFriendsPage(el){
       const st = fe.querySelector('.friend-status'); if(st) setFriendStatusText(st, u.status || '');
       applyFriendNameplate(fe, u);
     }catch(e){}
+  });
+  qsa('#incoming .friend[data-uuid]').forEach(fe=>{
+    const uuid = fe.dataset.uuid;
+    hydrateFriendCard(fe, uuid);
   });
   const sendBtn = qs('#send-freq');
   if(sendBtn){
@@ -130,27 +177,13 @@ export async function renderFriendsPage(el){
         throw new Error('User not found');
       }
       state._users[user.uuid] = user;
-      const presence = computePresenceDisplay(user);
-      const statusText = escapeHtml(user.status || '');
-      const statusSpan = statusText ? `<span class="friend-status muted">${statusText}</span>` : '';
-      friendPreviewList.innerHTML = `<div class="friend friend-preview-entry" data-uuid="${escapeHtml(user.uuid)}">
-        <img class="avatar" src="${escapeHtml(user.profile?.photo || '/import/defaultProfile.jpg')}" alt="avatar"/>
-        <div class="friend-meta">
-          <div class="friend-name-row">
-            <span class="friend-name">${escapeHtml(user.name || user.uuid)}</span>
-            <span class="presence-dot" style="background:${escapeHtml(presence.color)}"></span>
-          </div>
-          ${statusSpan ? `<div class="friend-status-row">${statusSpan}</div>` : ''}
-        </div>
-      </div>`;
+      friendPreviewList.innerHTML = renderFriendCardMarkup({ user });
       const friendEl = friendPreviewList.querySelector('.friend');
       if(friendEl){
         applyFriendNameplate(friendEl, user);
         attachMiniProfileHover(friendEl, user.uuid);
         friendEl.addEventListener('click', ()=>{
-          try{ sessionStorage.setItem('profile_back', '#friends'); }catch(e){}
-          location.hash = '#user-' + encodeURIComponent(user.uuid);
-          renderRoute();
+          openUserProfilePopup(user.uuid);
         }, { once: true });
       }
     }catch(e){
@@ -177,6 +210,8 @@ export async function renderFriendsPage(el){
   hideFriendPreview();
   displayFriendError('');
   qsa('.ar').forEach(b=>b.addEventListener('click', async (ev)=>{
+    ev.preventDefault();
+    ev.stopPropagation();
     const id = ev.currentTarget.dataset.id;
     const accept = ev.currentTarget.dataset.accept==='1';
     try{
