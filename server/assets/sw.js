@@ -1,4 +1,5 @@
-const CACHE_NAME = 'amethyst-shell-v20260422i';
+const SHELL_CACHE_NAME = 'amethyst-shell-v20260422j';
+const IMAGE_CACHE_NAME = 'amethyst-images-v20260422a';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -16,7 +17,7 @@ const APP_SHELL = [
 
 self.addEventListener('install', event=>{
   event.waitUntil((async ()=>{
-    const cache = await caches.open(CACHE_NAME);
+    const cache = await caches.open(SHELL_CACHE_NAME);
     await cache.addAll(APP_SHELL);
     await self.skipWaiting();
   })());
@@ -25,13 +26,14 @@ self.addEventListener('install', event=>{
 self.addEventListener('activate', event=>{
   event.waitUntil((async ()=>{
     const keys = await caches.keys();
-    await Promise.all(keys.map(key=> key === CACHE_NAME ? Promise.resolve() : caches.delete(key)));
+    const validKeys = new Set([SHELL_CACHE_NAME, IMAGE_CACHE_NAME]);
+    await Promise.all(keys.map(key=> validKeys.has(key) ? Promise.resolve() : caches.delete(key)));
     await self.clients.claim();
   })());
 });
 
-async function staleWhileRevalidate(request){
-  const cache = await caches.open(CACHE_NAME);
+async function staleWhileRevalidate(request, cacheName = SHELL_CACHE_NAME){
+  const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   const networkPromise = fetch(request).then(response=>{
     if(response && response.ok){
@@ -56,7 +58,7 @@ self.addEventListener('fetch', event=>{
     event.respondWith((async ()=>{
       try{
         const response = await fetch(request);
-        const cache = await caches.open(CACHE_NAME);
+        const cache = await caches.open(SHELL_CACHE_NAME);
         cache.put('/index.html', response.clone()).catch(()=>{});
         return response;
       }catch(err){
@@ -66,9 +68,13 @@ self.addEventListener('fetch', event=>{
     return;
   }
 
+  if(request.destination === 'image'){
+    event.respondWith(staleWhileRevalidate(request, IMAGE_CACHE_NAME));
+    return;
+  }
+
   const isShellAsset = request.destination === 'script'
     || request.destination === 'style'
-    || request.destination === 'image'
     || request.destination === 'font'
     || url.pathname === '/'
     || url.pathname === '/index.html'

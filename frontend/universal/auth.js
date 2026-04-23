@@ -72,16 +72,26 @@ function mapLoginErrorMessage(error){
 	return messageMap[rawMessage] || rawMessage;
 }
 
-function applyLoginThemeChoice(user){
+
+function getAllowedLanguageChoice(lang){
+	const normalized = typeof lang === 'string' ? lang.trim() : '';
+	return AUTH_LANGUAGE_OPTIONS.some(option=> option.value === normalized) ? normalized : '';
+}
+
+async function applyUserSessionPreferences(user){
 	const localTheme = authDeps.getTheme ? authDeps.getTheme() : null;
 	const serverTheme = user && user.theme ? user.theme : null;
-	const themeChoice = (localTheme && ALLOWED_THEMES.has(localTheme)) ? localTheme
-		: (serverTheme && ALLOWED_THEMES.has(serverTheme)) ? serverTheme
-		: (localTheme || serverTheme || 'lavender');
-	authDeps.setTheme?.(themeChoice);
-	authDeps.applyTheme?.(themeChoice);
-	if(serverTheme !== themeChoice && ALLOWED_THEMES.has(themeChoice)){
-		try{ authDeps.api?.('/settings', 'POST', { theme: themeChoice }); }catch(e){}
+	const themeChoice = (serverTheme && ALLOWED_THEMES.has(serverTheme)) ? serverTheme
+		: (localTheme && ALLOWED_THEMES.has(localTheme)) ? localTheme
+		: (serverTheme || localTheme || 'lavender');
+	if(themeChoice){
+		authDeps.setTheme?.(themeChoice);
+		authDeps.applyTheme?.(themeChoice);
+	}
+	const languageChoice = getAllowedLanguageChoice(user && user.lang);
+	if(languageChoice && authDeps.getLang?.() !== languageChoice){
+		authDeps.setLang?.(languageChoice);
+		await Promise.resolve(authDeps.initI18n?.());
 	}
 }
 
@@ -111,6 +121,7 @@ export async function attemptAutoLogin(){
 			if(me && me.user){
 				state.token = null;
 				authDeps.cacheOwnProfile?.(me.user);
+				await applyUserSessionPreferences(me.user);
 				authDeps.applyUnreadSummary?.(me.unread);
 				if(authDeps.hydrateRecentMessagesFromCache){
 					await authDeps.hydrateRecentMessagesFromCache();
@@ -177,7 +188,7 @@ export async function renderLoginView(el){
 			authDeps.rebuildDmLastActivity?.();
 			authDeps.scheduleRecentMessagesCachePersist?.();
 			authDeps.applyUnreadSummary?.(response.unread);
-			applyLoginThemeChoice(response.user);
+			await applyUserSessionPreferences(response.user);
 			try{ state.showMembersPanel = authDeps.getMembersPanelPref ? authDeps.getMembersPanelPref() : true; }catch(e){}
 			authDeps.connectSocket?.();
 			reportClientTimezone();

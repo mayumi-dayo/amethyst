@@ -18,6 +18,8 @@ const speedDialUi = {
 	deviceList: null,
 	deviceBackBtn: null,
 	voiceSection: null,
+	navFriendsBtn: null,
+	navSettingsBtn: null,
 	devicePickerActive: false
 };
 
@@ -34,7 +36,8 @@ const speedDialDeps = {
 	cacheOwnProfile: null,
 	updateTopUserCenter: null,
 	toggleVoiceMute: null,
-	setPreferredVoiceDevice: null
+	setPreferredVoiceDevice: null,
+	navigateToRoute: null
 };
 
 function getState(){
@@ -60,7 +63,7 @@ export function configureDesktopSpeedDial(config={}){
 export function applySpeedDialTranslations(){
 	const button = speedDialUi.button || qs('#speed-dial-btn');
 	const popup = speedDialUi.popup || qs('#speed-dial-popup');
-	const buttonLabel = t('speed_dial_button') || 'Speed Dial';
+	const buttonLabel = t('speed_dial_button') || 'Menu';
 	if(button){
 		button.textContent = buttonLabel;
 		button.setAttribute('aria-label', buttonLabel);
@@ -93,6 +96,18 @@ export function applySpeedDialTranslations(){
 		applyBtn.textContent = applyLabel;
 		applyBtn.setAttribute('aria-label', applyLabel);
 	}
+	const friendsBtn = speedDialUi.navFriendsBtn || (popup ? popup.querySelector('#speed-dial-friends') : null);
+	if(friendsBtn){
+		const friendsLabel = t('friends') || 'Friends';
+		friendsBtn.textContent = friendsLabel;
+		friendsBtn.setAttribute('aria-label', friendsLabel);
+	}
+	const settingsBtn = speedDialUi.navSettingsBtn || (popup ? popup.querySelector('#speed-dial-settings') : null);
+	if(settingsBtn){
+		const settingsLabel = t('settings') || 'Settings';
+		settingsBtn.textContent = settingsLabel;
+		settingsBtn.setAttribute('aria-label', settingsLabel);
+	}
 }
 
 export function initSpeedDial(){
@@ -118,6 +133,8 @@ export function initSpeedDial(){
 	speedDialUi.voiceInputBtn = popup.querySelector('#speed-dial-input-device-btn');
 	speedDialUi.voiceLabel = popup.querySelector('#speed-dial-voice-label');
 	speedDialUi.voiceSection = popup.querySelector('#speed-dial-voice-section');
+	speedDialUi.navFriendsBtn = popup.querySelector('#speed-dial-friends');
+	speedDialUi.navSettingsBtn = popup.querySelector('#speed-dial-settings');
 	applySpeedDialTranslations();
 	const dndField = popup.querySelector('#speed-dial-dnd-field');
 	const state = getState();
@@ -130,6 +147,8 @@ export function initSpeedDial(){
 	speedDialUi.voiceMuteBtn?.addEventListener('click', handleSpeedDialVoiceMute);
 	speedDialUi.voiceInputBtn?.addEventListener('click', ()=> showSpeedDialDevicePicker());
 	speedDialUi.deviceBackBtn?.addEventListener('click', ()=> hideSpeedDialDevicePicker());
+	speedDialUi.navFriendsBtn?.addEventListener('click', ()=> handleSpeedDialNavigation('#friends'));
+	speedDialUi.navSettingsBtn?.addEventListener('click', ()=> handleSpeedDialNavigation('#settings'));
 	button.addEventListener('click', toggleSpeedDialPopup);
 	popup.addEventListener('click', ev=>ev.stopPropagation());
 	popup.addEventListener('keydown', ev=>{ if(ev.key === 'Escape'){ ev.preventDefault(); closeSpeedDial(true); } });
@@ -307,6 +326,13 @@ function updateSpeedDialButtonVisual(){
 	const isActive = !!(state?.user && state.user.dnd);
 	btn.classList.toggle('speed-dial-dnd-active', isActive);
 	btn.setAttribute('data-dnd-active', isActive ? 'true' : 'false');
+}
+
+function handleSpeedDialNavigation(route){
+	closeSpeedDial();
+	if(typeof speedDialDeps.navigateToRoute === 'function'){
+		speedDialDeps.navigateToRoute(route);
+	}
 }
 
 export function syncSpeedDialForm({ force=false }={}){

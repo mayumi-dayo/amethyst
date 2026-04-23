@@ -53,6 +53,25 @@ function isEditableTarget(target){
 	return !!target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]');
 }
 
+function isImageViewerActive(){
+	return !!document.body?.classList.contains('image-viewer-open');
+}
+
+function isCodeBlockTarget(target){
+	if(!(target instanceof Element)) return false;
+	const codeRoot = target.closest('pre, code');
+	return !!(codeRoot && (codeRoot.tagName === 'PRE' || codeRoot.closest('pre')));
+}
+
+function isImagePreviewTarget(target){
+	if(!(target instanceof Element)) return false;
+	return !!target.closest('.image-link-preview-list, .image-link-preview-item');
+}
+
+function shouldIgnorePanelSwipe(target){
+	return isImageViewerActive() || isCodeBlockTarget(target) || isImagePreviewTarget(target);
+}
+
 function clickElement(el){
 	if(!el || typeof el.click !== 'function') return false;
 	if('disabled' in el && el.disabled) return false;
@@ -159,6 +178,7 @@ function handleProfilePullDown(dx, dy){
 function onTouchStart(ev){
 	if(ev.touches.length !== 1) return;
 	if(isEditableTarget(ev.target)) return;
+	if(shouldIgnorePanelSwipe(ev.target)) return;
 	const touch = ev.touches[0];
 	touchStartX = touch.clientX;
 	touchStartY = touch.clientY;
@@ -168,6 +188,11 @@ function onTouchStart(ev){
 
 function onTouchEnd(ev){
 	if(!touchActive) return;
+	if(shouldIgnorePanelSwipe(ev.target)){
+		touchActive = false;
+		profilePullDismissEligible = false;
+		return;
+	}
 	touchActive = false;
 	const touch = ev.changedTouches && ev.changedTouches[0];
 	if(!touch) return;

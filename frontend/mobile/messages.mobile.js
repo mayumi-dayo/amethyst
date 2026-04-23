@@ -1,5 +1,62 @@
 import { getMobileShared } from '/mobile/shared.mobile.js';
 
+const IMAGE_PREVIEW_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(?:[?#][^\s)]*)?$/i;
+const IMAGE_PREVIEW_MARKDOWN_RE = /!\[[^\]]*\]\(([^)\s]+)\)/ig;
+const IMAGE_PREVIEW_URL_RE = /(?:https?:\/\/[^\s<>")]+|\/(?:uploads|import)\/[^\s<>")]+)/ig;
+
+function resolveComposerPreviewUrl(rawUrl){
+  const value = String(rawUrl || '').trim();
+  if(!value) return '';
+  try{ return new URL(value, location.origin).toString(); }catch(e){ return value; }
+}
+
+function findComposerImagePreviewUrls(text){
+  const value = String(text || '');
+  const results = [];
+  const seen = new Set();
+  for(const match of value.matchAll(IMAGE_PREVIEW_MARKDOWN_RE)){
+    const url = match && match[1] ? String(match[1]).trim() : '';
+    if(url && IMAGE_PREVIEW_EXT_RE.test(url) && !seen.has(url)){
+      seen.add(url);
+      results.push(url);
+    }
+  }
+  const urls = value.match(IMAGE_PREVIEW_URL_RE) || [];
+  urls.forEach(url=>{
+    const normalized = String(url || '').trim();
+    if(normalized && IMAGE_PREVIEW_EXT_RE.test(normalized) && !seen.has(normalized)){
+      seen.add(normalized);
+      results.push(normalized);
+    }
+  });
+  return results;
+}
+
+function renderComposerImagePreview(previewEl, text, t){
+  if(!previewEl) return;
+  const rawUrls = findComposerImagePreviewUrls(text);
+  if(!rawUrls.length){
+    previewEl.hidden = true;
+    previewEl.innerHTML = '';
+    return;
+  }
+  previewEl.innerHTML = '';
+  const list = document.createElement('div');
+  list.className = 'image-link-preview-list';
+  rawUrls.forEach(rawUrl=>{
+    const resolvedUrl = resolveComposerPreviewUrl(rawUrl);
+    const item = document.createElement('div');
+    item.className = 'image-link-preview-item';
+    const image = document.createElement('img');
+    image.src = resolvedUrl;
+    image.alt = rawUrl;
+    item.appendChild(image);
+    list.appendChild(item);
+  });
+  previewEl.appendChild(list);
+  previewEl.hidden = false;
+}
+
 let selectedDmUuid = null;
 
 function dmKey(a, b){
@@ -143,7 +200,7 @@ export function handleDmRecencyAfterMessage(msg){
   updateDmFriendOrdering();
 }
 
-export async function handleDmFileUpload(file, { roomIdOverride, chatEl } = {}){
+export async function handleDmFileUpload(file, { roomIdOverride, chatEl, textareaEl } = {}){
   const shared = getMobileShared();
   const {
     state,
@@ -165,6 +222,24 @@ export async function handleDmFileUpload(file, { roomIdOverride, chatEl } = {}){
   try{
     const uploaded = await uploadFile(file);
     if(!uploaded || !uploaded.url) throw new Error('upload failed');
+    if(textareaEl){
+      const url = uploaded.url || '';
+      const name = uploaded.name || file.name || 'file';
+      const type = uploaded.type || file.type || '';
+      const isVid = /^(video\/)/.test(type) || /\.(mp4|webm|ogg)(\?.*)?$/i.test(name);
+      const isImg = /^(image\/)/.test(type) || /\.(png|jpe?g|gif|webp|bmp|svg)(\?.*)?$/i.test(name);
+      const start = textareaEl.selectionStart || 0;
+      const end = textareaEl.selectionEnd || 0;
+      const value = textareaEl.value || '';
+      const inserted = isImg || isVid ? `\n![${name}](${url})\n` : `\n[${name}](${url})\n`;
+      textareaEl.value = value.slice(0, start) + inserted + value.slice(end);
+      const nextPos = start + inserted.length;
+      textareaEl.selectionStart = nextPos;
+      textareaEl.selectionEnd = nextPos;
+      try{ textareaEl.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      textareaEl.focus();
+      return;
+    }
     const attachmentName = uploaded.name || file.name || 'file';
     const attachmentType = uploaded.type || file.type || '';
     const payload = { roomId: dmRoomId, channel: 'dm', text: '', attachments: [{ name: attachmentName, url: uploaded.url, type: attachmentType }] };
@@ -296,12 +371,13 @@ export async function renderMessagesPage(el){
               <div id="dm-chat" class="chat-history"></div>
             </div>
             <div class="panel input-panel">
+              <div id="dm-image-preview" class="reply-preview" hidden></div>
               <div id="dm-reply-preview" class="reply-preview" hidden></div>
               <div id="typing-indicator-dm-${escapeHtml(selected || 'none')}" class="typing-indicator" style="display:none"></div>
               <div class="chat-input-row">
                 <button id="dm-attach-btn" class="btn">🖼️</button>
                 <input id="dm-file-input" type="file" accept="*/*" style="display:none" />
-                <textarea id="dm-input" rows="2" style="flex:1" placeholder="${t('send')}"></textarea>
+                <textarea id="dm-input" rows="1" style="flex:1" placeholder="${t('send')}"></textarea>
                 <button id="dm-send" class="btn">${t('send')}</button>
               </div>
             </div>
@@ -402,11 +478,12 @@ export async function renderMessagesPage(el){
 
   const dmAttachBtn = qs('#dm-attach-btn');
   const dmFileInput = qs('#dm-file-input');
+  const dmInput = qs('#dm-input');
   dmAttachBtn.addEventListener('click', ()=> dmFileInput.click());
   dmFileInput.addEventListener('change', async (ev)=>{
     const f = ev.target.files && ev.target.files[0]; if(!f) return;
     try{
-      await handleDmFileUpload(f, { roomIdOverride: dmKeyStr, chatEl: chat });
+      await handleDmFileUpload(f, { roomIdOverride: dmKeyStr, chatEl: chat, textareaEl: dmInput });
     }finally{
       dmFileInput.value = '';
     }
@@ -423,6 +500,8 @@ export async function renderMessagesPage(el){
       socket.emit('message', payload);
       socket.emit('typing:stop', { roomId: dmKeyStr, channel: 'dm' });
       qs('#dm-input').value = '';
+      try{ qs('#dm-input').dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      syncDmImagePreview();
       try{ clearDraft(dmKeyStr, 'dm'); }catch(e){}
       try{ localStorage.removeItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`); }catch(e){}
       shared.clearPendingReply({ roomId: dmKeyStr, channel: 'dm' });
@@ -440,6 +519,8 @@ export async function renderMessagesPage(el){
       try{ clearDraft(dmKeyStr, 'dm'); }catch(e){}
       try{ localStorage.removeItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`); }catch(e){}
       qs('#dm-input').value = '';
+      try{ qs('#dm-input').dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      syncDmImagePreview();
       shared.clearPendingReply({ roomId: dmKeyStr, channel: 'dm' });
       if(created){
         insertMessagesToState([created]);
@@ -453,9 +534,12 @@ export async function renderMessagesPage(el){
     }
   });
   const dmTa = qs('#dm-input');
+  const dmImagePreviewEl = qs('#dm-image-preview');
+  const syncDmImagePreview = ()=> renderComposerImagePreview(dmImagePreviewEl, dmTa?.value || '', t);
   if(dmTa){
     try{
       const d = getDraft(dmKeyStr, 'dm'); if(typeof d === 'string') dmTa.value = d;
+      try{ dmTa.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
       try{
         const posRaw = localStorage.getItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`);
         if(posRaw){ const pos = JSON.parse(posRaw); if(pos && typeof pos.s==='number' && typeof pos.e==='number'){ dmTa.selectionStart = pos.s; dmTa.selectionEnd = pos.e; } }
@@ -472,10 +556,20 @@ export async function renderMessagesPage(el){
     }catch(e){}
     dmTa.addEventListener('input', ()=>{
       emitTyping(dmKeyStr, 'dm');
+      syncDmImagePreview();
+    });
+    dmTa.addEventListener('paste', async (ev)=>{
+      const files = Array.from(ev.clipboardData?.files || []).filter(file=> /^image\//.test(file.type || ''));
+      if(!files.length) return;
+      ev.preventDefault();
+      for(const file of files){
+        await handleDmFileUpload(file, { roomIdOverride: dmKeyStr, chatEl: chat, textareaEl: dmTa });
+      }
     });
     dmTa.addEventListener('keydown', async (ev)=>{
       if(ev.key === 'Enter' && ev.shiftKey){ ev.preventDefault(); qs('#dm-send').click(); }
     });
+    syncDmImagePreview();
   }
   try{ updatePresenceIndicators(); }catch(e){}
   updateReplyPreviewUI();

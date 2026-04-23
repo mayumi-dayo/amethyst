@@ -12,6 +12,7 @@ const requestIp = require('request-ip');
 const fetch = require('node-fetch');
 const multer = require('multer');
 const WebSocket = require('ws');
+const webpush = require('web-push');
 const { createAppStateStore } = require('./storage');
 
 const FRONTEND_DIR = path.join(__dirname, '..', 'frontend');
@@ -216,11 +217,14 @@ const VOICE_SERVER_SECRET = process.env.VOICE_SERVER_SECRET || SERVER_CONF.voice
 const VOICE_TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, SERVER_CONF.voice_token_ttl_ms, 60 * 1000);
 const VOICE_BRIDGE_RETRY_MS = getNumberConfigValue(process.env.VOICE_BRIDGE_RETRY_MS, SERVER_CONF.voice_bridge_retry_ms, 5000);
 const CLIENT_CACHE_DATA = getBooleanConfigValue(process.env.CLIENT_CACHE_DATA, SERVER_CONF.client_cache_data) ?? true;
+const PUSH_SUBJECT = getStringConfigValue(process.env.PUSH_SUBJECT, SERVER_CONF.push_subject, 'mailto:noreply@amethyst.local');
+const PUSH_PUBLIC_KEY = getStringConfigValue(process.env.PUSH_PUBLIC_KEY, SERVER_CONF.push_public_key, SERVER_CONF.vapid_public_key);
+const PUSH_PRIVATE_KEY = getStringConfigValue(process.env.PUSH_PRIVATE_KEY, SERVER_CONF.push_private_key, SERVER_CONF.vapid_private_key);
 const VOICE_BRIDGE_SOCKET_OPTIONS = buildVoiceBridgeSocketOptions(VOICE_SERVER_URL, {
   caPath: VOICE_SERVER_CA_PATH,
   rejectUnauthorized: VOICE_SERVER_REJECT_UNAUTHORIZED === null ? undefined : VOICE_SERVER_REJECT_UNAUTHORIZED
 });
-const DEFAULT_DB = { users:[], sessions:{}, rooms:[], messages:[], blogs:[], blogComments:[], friendRequests:[], roomInvites:[], roomPrefs:[], unreadState:{}, uploads:[] };
+const DEFAULT_DB = { users:[], sessions:{}, rooms:[], messages:[], blogs:[], blogComments:[], friendRequests:[], roomInvites:[], roomPrefs:[], unreadState:{}, uploads:[], pushSubscriptions:[], pushVapidKeys:null };
 const dbStore = createAppStateStore({ mode: DB_MODE, databaseUrl: DATABASE_URL, dbPath: DB_PATH, logger: console });
 // presence broadcast interval handle
 let presenceInterval = null;
@@ -664,8 +668,14 @@ app.get('/app.conf', (req, res)=>{
   res.set('Cache-Control', 'no-store');
   res.send(`${trimmed}${suffix}`);
 });
+app.get('/notificationdaemon.js', (req, res)=>{
+  res.sendFile(path.join(ASSETS_DIR, 'notificationdaemon.js'));
+});
 app.get('/sw.js', (req, res)=>{
-  res.sendFile(path.join(ASSETS_DIR, 'sw.js'));
+  res.sendFile(path.join(ASSETS_DIR, 'notificationdaemon.js'));
+});
+app.get('/manifest.webmanifest', (req, res)=>{
+  res.sendFile(path.join(ASSETS_DIR, 'manifest.webmanifest'));
 });
 // serve user uploads directory (created if missing)
 try{ if(!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true }); }catch(e){}
@@ -768,6 +778,7 @@ const io = new Server(server, { cors: { origin: '*' } });
 
 // map of userUuid -> Set of socket ids
 const userSockets = new Map();
+const socketClientKinds = new Map();
 // track per-socket typing activity so we can emit stop events on disconnect
 const typingStates = new Map();
 // track which conversations (room + channel) each socket is actively viewing
@@ -1039,6 +1050,198 @@ function buildUserNotificationSummary(user){
   };
 }
 
+function stripMarkdownForNotification(md=''){
+  try{
+    let s = String(md || '');
+    s = s.replace(/```[\s\S]*?```/g, '');
+    s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+    s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    s = s.replace(/[>*_`#~]/g, '');
+    s = s.replace(/\s+/g, ' ').trim();
+    return s.slice(0, 200);
+  }catch(e){
+    return String(md || '').slice(0, 200);
+  }
+}
+
+function buildPushNotificationUrl(notification){
+  const type = notification && notification.type;
+  if(type === 'dm-message') return '/#messages';
+  if(type === 'room-message') return '/#rooms';
+  if(type === 'friend-request' || type === 'room-invite') return '/#friends';
+  if(type === 'blog-post' || type === 'blog-comment') return '/#blogs';
+  return '/';
+}
+
+function buildPushNotificationPayload(notification){
+  const type = notification && notification.type;
+  const data = notification && notification.data ? notification.data : {};
+  const fallbackSender = data.senderName || data.authorName || data.senderUuid || data.authorUuid || 'Someone';
+  const fallbackRoom = data.roomName || data.roomId || data.channel || 'Room';
+  const icon = data.senderAvatar || data.authorAvatar || data.roomIcon || '/amethyst.png';
+  const payload = {
+    title: 'Amethyst',
+    body: 'You have a new notification.',
+    icon,
+    badge: '/amethyst.png',
+    tag: `notif:${notification && notification.id ? notification.id : Date.now()}`,
+    url: buildPushNotificationUrl(notification)
+  };
+  if(type === 'dm-message'){
+    payload.title = fallbackSender;
+    payload.body = stripMarkdownForNotification(data.messageText || '') || 'Open to view the message.';
+  }else if(type === 'room-message'){
+    payload.title = `${fallbackSender} in ${fallbackRoom}`;
+    payload.body = stripMarkdownForNotification(data.messageText || '') || 'Open the room to view.';
+  }else if(type === 'friend-request'){
+    payload.title = 'New friend request';
+    payload.body = `${fallbackSender} wants to be your friend`;
+  }else if(type === 'room-invite'){
+    payload.title = 'Room invite';
+    payload.body = `${fallbackSender} invited you to ${data.roomName || data.roomId || 'a room'}`;
+  }else if(type === 'blog-post'){
+    payload.title = `${fallbackSender} posted a new blog`;
+    payload.body = (data.blogTitle || '').trim() || 'New blog entry';
+  }else if(type === 'blog-comment'){
+    const blogTitle = (data.blogTitle || '').trim() || 'your blog';
+    payload.title = `${fallbackSender} commented on ${blogTitle}`;
+    payload.body = stripMarkdownForNotification(data.commentText || '') || 'Open to view the comment.';
+  }
+  return payload;
+}
+
+function ensurePushSubscriptionsCollection(db){
+  if(!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
+  return db.pushSubscriptions;
+}
+
+function ensurePushVapidKeys(db){
+  const configuredKeys = (PUSH_PUBLIC_KEY && PUSH_PRIVATE_KEY)
+    ? { publicKey: PUSH_PUBLIC_KEY, privateKey: PUSH_PRIVATE_KEY }
+    : null;
+  if(configuredKeys){
+    const existing = db.pushVapidKeys;
+    const needsUpdate = !existing || existing.publicKey !== configuredKeys.publicKey || existing.privateKey !== configuredKeys.privateKey;
+    if(needsUpdate) db.pushVapidKeys = configuredKeys;
+    return { keys: db.pushVapidKeys, mutated: needsUpdate };
+  }
+  if(db.pushVapidKeys && db.pushVapidKeys.publicKey && db.pushVapidKeys.privateKey){
+    return { keys: db.pushVapidKeys, mutated: false };
+  }
+  db.pushVapidKeys = webpush.generateVAPIDKeys();
+  return { keys: db.pushVapidKeys, mutated: true };
+}
+
+function configureWebPush(){
+  const dbSnapshot = readDB();
+  const { keys, mutated } = ensurePushVapidKeys(dbSnapshot);
+  if(mutated) writeDB(dbSnapshot);
+  webpush.setVapidDetails(PUSH_SUBJECT, keys.publicKey, keys.privateKey);
+  return keys;
+}
+
+function sanitizePushSubscription(subscription){
+  if(!subscription || typeof subscription !== 'object') return null;
+  const endpoint = typeof subscription.endpoint === 'string' ? subscription.endpoint.trim() : '';
+  if(!endpoint) return null;
+  const keys = subscription.keys && typeof subscription.keys === 'object' ? subscription.keys : {};
+  const p256dh = typeof keys.p256dh === 'string' ? keys.p256dh.trim() : '';
+  const auth = typeof keys.auth === 'string' ? keys.auth.trim() : '';
+  if(!p256dh || !auth) return null;
+  return {
+    endpoint,
+    expirationTime: Number.isFinite(Number(subscription.expirationTime)) ? Number(subscription.expirationTime) : null,
+    keys: { p256dh, auth }
+  };
+}
+
+function upsertPushSubscription(db, userId, subscription, userAgent=''){
+  const subscriptions = ensurePushSubscriptionsCollection(db);
+  const now = Date.now();
+  const existing = subscriptions.find(entry=> entry && entry.endpoint === subscription.endpoint);
+  if(existing){
+    existing.userId = userId;
+    existing.subscription = subscription;
+    existing.endpoint = subscription.endpoint;
+    existing.userAgent = userAgent || existing.userAgent || '';
+    existing.updatedAt = now;
+    return existing;
+  }
+  const entry = {
+    id: uuidv4(),
+    userId,
+    endpoint: subscription.endpoint,
+    subscription,
+    userAgent: userAgent || '',
+    createdAt: now,
+    updatedAt: now
+  };
+  subscriptions.push(entry);
+  return entry;
+}
+
+function removePushSubscriptionByEndpoint(db, endpoint, userId=null){
+  if(!endpoint) return false;
+  const subscriptions = ensurePushSubscriptionsCollection(db);
+  const originalLength = subscriptions.length;
+  db.pushSubscriptions = subscriptions.filter(entry=>{
+    if(!entry || entry.endpoint !== endpoint) return true;
+    if(userId && entry.userId !== userId) return true;
+    return false;
+  });
+  return db.pushSubscriptions.length !== originalLength;
+}
+
+function getUserPushSubscriptions(db, userId){
+  return ensurePushSubscriptionsCollection(db).filter(entry=> entry && entry.userId === userId && entry.subscription && entry.endpoint);
+}
+
+function getSocketClientKind(socket){
+  const rawKind = socket && socket.handshake && socket.handshake.query ? socket.handshake.query.clientKind : '';
+  return rawKind === 'notificationdaemon' ? 'notificationdaemon' : 'app';
+}
+
+function isNotificationDaemonSocketId(socketId){
+  return socketClientKinds.get(socketId) === 'notificationdaemon';
+}
+
+function getUserSocketIds(userId, { includeNotificationDaemons = true } = {}){
+  const sockets = userSockets.get(userId);
+  if(!sockets || !sockets.size) return [];
+  return Array.from(sockets).filter(socketId=> includeNotificationDaemons || !isNotificationDaemonSocketId(socketId));
+}
+
+function userHasForegroundSocket(userId){
+  return getUserSocketIds(userId, { includeNotificationDaemons: false }).length > 0;
+}
+
+async function emitPushNotificationToUser(userId, payload){
+  if(!userId || !payload) return;
+  if(userHasForegroundSocket(userId)) return;
+  const dbSnapshot = readDB();
+  const subscriptions = getUserPushSubscriptions(dbSnapshot, userId);
+  if(!subscriptions.length) return;
+  configureWebPush();
+  const notificationPayload = JSON.stringify(buildPushNotificationPayload(payload));
+  const staleEndpoints = [];
+  await Promise.all(subscriptions.map(async entry=>{
+    try{
+      await webpush.sendNotification(entry.subscription, notificationPayload);
+    }catch(err){
+      if(err && (err.statusCode === 404 || err.statusCode === 410)) staleEndpoints.push(entry.endpoint);
+      else console.warn('push notification failed', err);
+    }
+  }));
+  if(staleEndpoints.length){
+    const dbUpdated = readDB();
+    let mutated = false;
+    staleEndpoints.forEach(endpoint=>{
+      if(removePushSubscriptionByEndpoint(dbUpdated, endpoint)) mutated = true;
+    });
+    if(mutated) writeDB(dbUpdated);
+  }
+}
+
 function getRoomPreferenceEntry(db, userId, roomId){
   if(!db || !roomId || !userId) return null;
   db.roomPrefs = db.roomPrefs || [];
@@ -1105,6 +1308,7 @@ function sendNotificationToUser(user, type, data){
   if(!userAllowsNotification(user, type)) return;
   const payload = { id: uuidv4(), type, ts: Date.now(), data };
   emitNotificationToUser(user.uuid, payload);
+  emitPushNotificationToUser(user.uuid, payload).catch(err=> console.warn('push delivery failed', err));
 }
 
 function notifyUsersOfMessage(db, msg, authorId){
@@ -1171,7 +1375,7 @@ function emitBlogPostNotifications(db, blog){
   friends.forEach(friendId => {
     if(!friendId || friendId === authorSummary.uuid) return;
     const friend = getUserById(db, friendId);
-    if(!friend) return;
+    if(!friend || friend.notifyBlogs === false) return;
     const data = {
       authorUuid: authorSummary.uuid,
       authorName: authorSummary.name,
@@ -1183,10 +1387,28 @@ function emitBlogPostNotifications(db, blog){
   });
 }
 
+function emitBlogCommentNotification(db, blog, comment){
+  if(!db || !blog || !comment || !blog.author) return;
+  if(blog.author === comment.author) return;
+  const target = getUserById(db, blog.author);
+  if(!target || target.notifyBlogs === false) return;
+  const authorSummary = buildUserNotificationSummary(getUserById(db, comment.author)) || { uuid: comment.author, name: comment.author, avatar: DEFAULT_AVATAR };
+  const data = {
+    authorUuid: authorSummary.uuid,
+    authorName: authorSummary.name,
+    authorAvatar: authorSummary.avatar,
+    blogId: blog.id,
+    blogTitle: blog.title || '',
+    commentId: comment.id,
+    commentText: comment.text || ''
+  };
+  sendNotificationToUser(target, 'blog-comment', data);
+}
+
 function emitUnreadSummaryToUser(userId, dbSnapshot){
   if(!userId) return;
-  const sockets = userSockets.get(userId);
-  if(!sockets || !sockets.size) return;
+  const sockets = getUserSocketIds(userId, { includeNotificationDaemons: false });
+  if(!sockets.length) return;
   const dbSource = dbSnapshot || readDB();
   const payload = buildUnreadSummaryPayload(dbSource, userId);
   sockets.forEach(socketId=>{
@@ -1230,7 +1452,7 @@ function broadcastPresence(){
     const db = readDB();
     const now = Date.now();
     const presence = db.users.map(u => {
-      const connected = userSockets.has(u.uuid) && userSockets.get(u.uuid).size > 0;
+      const connected = userHasForegroundSocket(u.uuid);
       const lastAct = u.lastActivity || 0;
       const idle = connected && ((now - lastAct) > 7 * 60 * 1000);
       const isDndActive = connected && !!u.dnd;
@@ -1248,77 +1470,86 @@ function broadcastPresence(){
 
 io.on('connection', (socket) => {
   const connectionTs = formatLogTimestamp();
+  const clientKind = getSocketClientKind(socket);
+  const isNotificationDaemonSocket = clientKind === 'notificationdaemon';
   const token = getSessionTokenFromSocket(socket);
   const db = readDB();
   const uid = resolveSessionUserId(db, token);
   if(!uid){
     // unauth socket can still listen but we won't send history
-    console.log(`\x1b[32msocket connected without auth user=unknown ts=${connectionTs}\x1b[0m`);
+    console.log(`\x1b[32msocket connected without auth user=unknown kind=${clientKind} ts=${connectionTs}\x1b[0m`);
     return;
   }
-  console.log(`\x1b[32m${connectionTs} : ${uid} connected\x1b[0m`);
-  // mark activity immediately on connect
-  try{
-    const dbConn = readDB();
-    const userConn = dbConn.users.find(u=>u.uuid===uid);
-    if(userConn){
-      userConn.lastActivity = Date.now();
-      writeDB(dbConn);
-    }
-  }catch(e){}
-  // attempt to record lastCountry from socket connection IP (best-effort)
-  try{
-    const clientIp = requestIp.getClientIp(socket.request) || socket.handshake.address || '';
-    (async ()=>{
-      try{
-        const r = await fetch(`http://ip-api.com/json/${clientIp}`);
-        const info = await r.json();
-        if(info){
-          const db2 = readDB();
-          const user = db2.users.find(u=>u.uuid===uid);
-          if(user){
-            if(info.countryCode) user.lastCountry = info.countryCode;
-            writeDB(db2);
-            // notify the connected socket so client UI can update flag immediately
-            try{ socket.emit('profile:update', { lastCountry: user.lastCountry || null, lastTimezone: user.lastTimezone || null }); }catch(e){}
-          }
-        }
-      }catch(e){}
-    })();
-  }catch(e){}
-  // update timezone from client-provided hints (query params)
-  try{
-    const tzLabel = deriveTimezoneFromSource(socket.handshake.query || {});
-    if(tzLabel){
-      const dbTz = readDB();
-      const userTz = dbTz.users.find(u=>u.uuid===uid);
-      if(userTz && userTz.lastTimezone !== tzLabel){
-        userTz.lastTimezone = tzLabel;
-        writeDB(dbTz);
+  console.log(`\x1b[32m${connectionTs} : ${uid} connected kind=${clientKind}\x1b[0m`);
+  if(!isNotificationDaemonSocket){
+    // mark activity immediately on connect
+    try{
+      const dbConn = readDB();
+      const userConn = dbConn.users.find(u=>u.uuid===uid);
+      if(userConn){
+        userConn.lastActivity = Date.now();
+        writeDB(dbConn);
       }
-    }
-    const dbSnapshot = readDB();
-    const userSnapshot = dbSnapshot.users.find(u=>u.uuid===uid);
-    if(userSnapshot){
-      try{ socket.emit('profile:update', { lastCountry: userSnapshot.lastCountry || null, lastTimezone: userSnapshot.lastTimezone || null }); }catch(e){}
-    }
-  }catch(e){}
+    }catch(e){}
+    // attempt to record lastCountry from socket connection IP (best-effort)
+    try{
+      const clientIp = requestIp.getClientIp(socket.request) || socket.handshake.address || '';
+      (async ()=>{
+        try{
+          const r = await fetch(`http://ip-api.com/json/${clientIp}`);
+          const info = await r.json();
+          if(info){
+            const db2 = readDB();
+            const user = db2.users.find(u=>u.uuid===uid);
+            if(user){
+              if(info.countryCode) user.lastCountry = info.countryCode;
+              writeDB(db2);
+              // notify the connected socket so client UI can update flag immediately
+              try{ socket.emit('profile:update', { lastCountry: user.lastCountry || null, lastTimezone: user.lastTimezone || null }); }catch(e){}
+            }
+          }
+        }catch(e){}
+      })();
+    }catch(e){}
+    // update timezone from client-provided hints (query params)
+    try{
+      const tzLabel = deriveTimezoneFromSource(socket.handshake.query || {});
+      if(tzLabel){
+        const dbTz = readDB();
+        const userTz = dbTz.users.find(u=>u.uuid===uid);
+        if(userTz && userTz.lastTimezone !== tzLabel){
+          userTz.lastTimezone = tzLabel;
+          writeDB(dbTz);
+        }
+      }
+      const dbSnapshot = readDB();
+      const userSnapshot = dbSnapshot.users.find(u=>u.uuid===uid);
+      if(userSnapshot){
+        try{ socket.emit('profile:update', { lastCountry: userSnapshot.lastCountry || null, lastTimezone: userSnapshot.lastTimezone || null }); }catch(e){}
+      }
+    }catch(e){}
+  }
   // track
+  socketClientKinds.set(socket.id, clientKind);
   userSockets.set(uid, (userSockets.get(uid) || new Set()).add(socket.id));
 
-  // send history for rooms the user is a member of
-  const roomsForUser = db.rooms.filter(r => r.members && r.members.includes(uid)).map(r=>r.id);
-  const history = collectRecentMessages(db, roomsForUser, DEFAULT_HISTORY_LIMIT);
-  socket.emit('history', history);
-  try{ socket.emit('unread:summary', buildUnreadSummaryPayload(db, uid)); }catch(e){ /* ignore unread push errors */ }
+  if(!isNotificationDaemonSocket){
+    // send history for rooms the user is a member of
+    const roomsForUser = db.rooms.filter(r => r.members && r.members.includes(uid)).map(r=>r.id);
+    const history = collectRecentMessages(db, roomsForUser, DEFAULT_HISTORY_LIMIT);
+    socket.emit('history', history);
+    try{ socket.emit('unread:summary', buildUnreadSummaryPayload(db, uid)); }catch(e){ /* ignore unread push errors */ }
+  }
 
   socket.on('join', (roomId) => {
+    if(isNotificationDaemonSocket) return;
     socket.join(roomId);
     // joining a room should not mark activity; only user-initiated actions do
     broadcastPresence();
   });
 
   socket.on('conversation:focus', (payload = {}) => {
+    if(isNotificationDaemonSocket) return;
     try{
       const roomId = typeof payload.roomId === 'string' ? payload.roomId : null;
       const channel = typeof payload.channel === 'string' ? payload.channel : null;
@@ -1337,6 +1568,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('message', (payload = {}) => {
+    if(isNotificationDaemonSocket) return;
     // mark activity on message send
     try{
       const db2 = readDB();
@@ -1399,6 +1631,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('reaction', (payload = {}) => {
+    if(isNotificationDaemonSocket) return;
     const { messageId, emoji, action } = payload;
     const result = updateMessageReaction(messageId, emoji, uid, action === 'remove' ? 'remove' : 'add');
     if(!result || !result.payload) return;
@@ -1412,6 +1645,7 @@ io.on('connection', (socket) => {
 
   // explicit activity ping from client (e.g., navigation, typing, focus)
   socket.on('activity', () => {
+    if(isNotificationDaemonSocket) return;
     try{
       const db2 = readDB();
       const user2 = db2.users.find(u=>u.uuid===uid);
@@ -1422,6 +1656,7 @@ io.on('connection', (socket) => {
 
   // typing indicators
   socket.on('typing:start', (data = {}) => {
+    if(isNotificationDaemonSocket) return;
     const { roomId, channel } = data;
     if(!roomId || !channel) return;
 
@@ -1439,6 +1674,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('typing:stop', (data = {}) => {
+    if(isNotificationDaemonSocket) return;
     const { roomId, channel } = data;
     if(!roomId || !channel) return;
 
@@ -1462,6 +1698,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     const s = userSockets.get(uid);
     if(s){ s.delete(socket.id); if(s.size===0) userSockets.delete(uid); }
+    socketClientKinds.delete(socket.id);
     releaseSocketFocus(socket.id, uid);
     const typingMap = typingStates.get(socket.id);
     if(typingMap){
@@ -1477,8 +1714,8 @@ io.on('connection', (socket) => {
       typingStates.delete(socket.id);
     }
   const disconnectTs = formatLogTimestamp();
-  console.log(`\x1b[31m${disconnectTs} : ${uid || 'unknown'} disconnected\x1b[0m`);
-    broadcastPresence();
+  console.log(`\x1b[31m${disconnectTs} : ${uid || 'unknown'} disconnected kind=${clientKind}\x1b[0m`);
+    if(!isNotificationDaemonSocket) broadcastPresence();
   });
 });
 // initial presence snapshot after server start (once sockets connect this will update again)
@@ -1569,6 +1806,46 @@ app.post('/api/logout', (req,res)=>{
   }
   res.setHeader('Set-Cookie', createClearedSessionCookie(req));
   return res.json({ ok: true });
+});
+
+app.get('/api/push/public-key', authMiddleware, (req,res)=>{
+  try{
+    const keys = configureWebPush();
+    return res.json({ publicKey: keys.publicKey });
+  }catch(err){
+    console.error('push public key error', err);
+    return res.status(500).json({ error: 'push_unavailable' });
+  }
+});
+
+app.post('/api/push/subscribe', authMiddleware, (req,res)=>{
+  try{
+    const subscription = sanitizePushSubscription(req.body && req.body.subscription);
+    if(!subscription) return res.status(400).json({ error: 'invalid_subscription' });
+    const userAgent = typeof (req.body && req.body.userAgent) === 'string' ? req.body.userAgent.trim().slice(0, 512) : '';
+    const db = readDB();
+    configureWebPush();
+    upsertPushSubscription(db, req.userId, subscription, userAgent);
+    writeDB(db);
+    return res.json({ ok: true });
+  }catch(err){
+    console.error('push subscribe error', err);
+    return res.status(500).json({ error: 'push_subscribe_failed' });
+  }
+});
+
+app.post('/api/push/unsubscribe', authMiddleware, (req,res)=>{
+  try{
+    const endpoint = typeof (req.body && req.body.endpoint) === 'string' ? req.body.endpoint.trim() : '';
+    if(!endpoint) return res.status(400).json({ error: 'missing_endpoint' });
+    const db = readDB();
+    const removed = removePushSubscriptionByEndpoint(db, endpoint, req.userId);
+    if(removed) writeDB(db);
+    return res.json({ ok: true, removed });
+  }catch(err){
+    console.error('push unsubscribe error', err);
+    return res.status(500).json({ error: 'push_unsubscribe_failed' });
+  }
 });
 
 app.post('/api/voice/token', authMiddleware, (req,res)=>{
@@ -2084,6 +2361,7 @@ app.post('/api/blogs/:blogId/comments', authMiddleware, (req,res)=>{
   db.blogComments.push(comment);
   blog.commentsCount = Number(blog.commentsCount || 0) + 1;
   writeDB(db);
+  emitBlogCommentNotification(db, blog, comment);
   res.json({ comment, commentsCount: blog.commentsCount });
 });
 

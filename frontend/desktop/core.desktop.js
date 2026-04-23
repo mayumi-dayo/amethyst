@@ -69,6 +69,7 @@ import {
   bindNotificationHandlers,
   browserNotifyEnabled,
   clearPendingScroll,
+  disableNotificationDaemonSubscription,
   getNotificationSoundVolume,
   playNotificationSound,
   renderUnreadIndicator,
@@ -676,7 +677,6 @@ async function loadConversationPage({ roomId, channel, beforeTs=null, reset=fals
       paging.loading = false;
       return [];
     }
-    removeConversationMessages(roomId, channel);
     paging.cursor = null;
     paging.hasMore = true;
   }
@@ -689,6 +689,9 @@ async function loadConversationPage({ roomId, channel, beforeTs=null, reset=fals
   try{
     const res = await api(`/messages?${params.toString()}`,'GET');
     normalized = normalizeMessages(res.messages || []);
+    if(reset){
+      removeConversationMessages(roomId, channel);
+    }
     insertMessagesToState(normalized);
     if(typeof res.hasMore === 'boolean') paging.hasMore = res.hasMore;
     if(res.nextCursor !== undefined && res.nextCursor !== null){
@@ -811,7 +814,11 @@ configureDesktopSpeedDial({
   cacheOwnProfile,
   updateTopUserCenter,
   toggleVoiceMute,
-  setPreferredVoiceDevice
+  setPreferredVoiceDevice,
+  navigateToRoute: (route)=>{
+    location.hash = route;
+    renderRoute();
+  }
 });
 
 function enableChannelDragSorting(listEl, opts={}){
@@ -1029,6 +1036,7 @@ async function init(){
   updateVoiceChrome();
   initSpeedDial();
   initImageViewer({ t });
+  document.addEventListener('input', handleComposerTextareaInput, true);
   try{ updateRoomsAndMessagesTopbarIndicators(); }catch(e){}
   ensureReactionEventHandlers();
 
@@ -1171,9 +1179,41 @@ function escapeHtmlAttr(s=''){ return String(s).replace(/&/g,'&amp;').replace(/"
 // Minimal Markdown -> HTML renderer with safe escaping and limited features
 function renderMarkdown(md=''){
   try{
+    const knownCodeBlockInfoStrings = new Set([
+      'bash','c','cpp','csharp','cs','css','dart','diff','go','graphql','haskell','html','ini','java','javascript','js','json',
+      'jsx','kotlin','kt','lua','markdown','md','objective-c','objc','patch','perl','php','plain','plaintext','powershell','ps1',
+      'py','python','r','rb','ruby','rs','rust','sass','scala','scss','shell','sh','sql','swift','text','toml','ts','tsx',
+      'typescript','xml','yaml','yml','zsh'
+    ]);
+    const renderMediaEmbed = (url, alt='')=>{
+      const normalizedUrl = String(url || '');
+      const safeUrl = escapeHtmlAttr(normalizedUrl);
+      const safeAlt = escapeHtmlAttr(alt);
+      if(/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(normalizedUrl)){
+        return `<video controls preload="metadata" src="${safeUrl}" title="${safeAlt}"></video>`;
+      }
+      if(/\.(png|jpe?g|gif|webp|bmp|svg|avif)(\?.*)?$/i.test(normalizedUrl)){
+        return `<a class="md-image-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy"/></a>`;
+      }
+      return '';
+    };
     // base escape to neutralize raw HTML
     let s = String(md);
+    s = s.replace(/\r\n?/g, '\n');
     s = s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const codeBlocks = [];
+    s = s.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, (m, infoLine, code)=>{
+      const index = codeBlocks.length;
+      const normalizedInfoLine = String(infoLine || '');
+      const trimmedInfo = normalizedInfoLine.trim().toLowerCase();
+      let normalizedCode = String(code || '').replace(/\r\n?/g, '\n');
+      if(normalizedInfoLine && !knownCodeBlockInfoStrings.has(trimmedInfo)){
+        normalizedCode = `${normalizedInfoLine}\n${normalizedCode}`;
+      }
+      normalizedCode = normalizedCode.replace(/^\n+|\n+$/g, '');
+      codeBlocks.push(`<pre><code>${normalizedCode}</code></pre>`);
+      return `\u0000CODEBLOCK${index}\u0000`;
+    });
     // headings (#, ##, ###) at start of line
     s = s.replace(/(^|\n)###\s+(.+?)(?=\n|$)/g, '$1<h3>$2</h3>');
     s = s.replace(/(^|\n)##\s+(.+?)(?=\n|$)/g, '$1<h2>$2</h2>');
@@ -1184,12 +1224,10 @@ function renderMarkdown(md=''){
     // images (and videos using common extensions) ![alt](url)
     s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url)=>{
       const u = String(url||'');
-      if(/\.(mp4|webm|ogg)(\?.*)?$/i.test(u)){
-        return `<video controls preload="metadata" src="${escapeHtmlAttr(u)}" title="${escapeHtmlAttr(alt)}"></video>`;
-      }
+      const mediaHtml = renderMediaEmbed(u, alt);
+      if(mediaHtml) return mediaHtml;
       const safeUrl = escapeHtmlAttr(u);
-      const safeAlt = escapeHtmlAttr(alt);
-      return `<a class="md-image-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy"/></a>`;
+      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(alt || u)}</a>`;
     });
     // links [text](url)
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url)=>{
@@ -1201,14 +1239,37 @@ function renderMarkdown(md=''){
     const urlPattern = /(?<!["'>])(https?:\/\/|ftp:\/\/)([^\s<>"]+)/gi;
     s = s.replace(urlPattern, (match, protocol, rest) => {
       const fullUrl = protocol + rest;
+      const mediaHtml = renderMediaEmbed(fullUrl);
+      if(mediaHtml) return mediaHtml;
       return `<a href="${escapeHtmlAttr(fullUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fullUrl)}</a>`;
     });
-    // code blocks ```
-    s = s.replace(/```([\s\S]*?)```/g, (m, code)=> `<pre><code>${code}</code></pre>`);
     // paragraphs: split on double newline, convert single newline to <br/>
     const parts = s.split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g,'<br/>')}</p>`);
-    return parts.join('');
+    return parts.join('')
+      .replace(/<p>\s*\u0000CODEBLOCK(\d+)\u0000\s*<\/p>/g, (m, index)=> codeBlocks[Number(index)] || '')
+      .replace(/\u0000CODEBLOCK(\d+)\u0000/g, (m, index)=> codeBlocks[Number(index)] || '');
   }catch(e){ return `<p>${escapeHtml(md)}</p>`; }
+}
+
+function autoResizeComposerTextarea(textarea){
+  if(!(textarea instanceof HTMLTextAreaElement)) return;
+  if(!textarea.closest('.chat-input-row')) return;
+  const computed = window.getComputedStyle(textarea);
+  const lineHeight = Math.max(parseFloat(computed.lineHeight) || 20, 16);
+  const paddingTop = parseFloat(computed.paddingTop) || 0;
+  const paddingBottom = parseFloat(computed.paddingBottom) || 0;
+  const borderTop = parseFloat(computed.borderTopWidth) || 0;
+  const borderBottom = parseFloat(computed.borderBottomWidth) || 0;
+  const minHeight = Math.ceil(lineHeight + paddingTop + paddingBottom + borderTop + borderBottom);
+  const maxHeight = Math.ceil((lineHeight * 10) + paddingTop + paddingBottom + borderTop + borderBottom);
+  textarea.style.height = '0px';
+  const nextHeight = Math.max(minHeight, Math.min(textarea.scrollHeight, maxHeight));
+  textarea.style.height = `${nextHeight}px`;
+  textarea.style.overflowY = textarea.scrollHeight > maxHeight ? 'auto' : 'hidden';
+}
+
+function handleComposerTextareaInput(event){
+  autoResizeComposerTextarea(event.target);
 }
 
 // format timestamp (ms) to 'HH:mm yyyy/mm/dd' in viewer's local time
@@ -1681,9 +1742,10 @@ function setMembersPanelPref(v){
   try{ api('/settings','POST',{ membersPanelExpanded: !!v }); }catch(e){}
 }
 
-function logout(){
+async function logout(){
   try{ leaveVoiceChannel('logout'); }catch(e){}
   try{ hideVoicePopup(); }catch(e){}
+  try{ await disableNotificationDaemonSubscription(); }catch(e){}
   try{ api('/logout','POST',{}).catch(()=>{}); }catch(e){}
   try{ socket && socket.disconnect && socket.disconnect(); }catch(e){}
   setActiveConversationFocus(null, null);
@@ -1771,7 +1833,7 @@ async function renderRoute(){
 function connectSocket(){
   try{
     if(window.io){
-      const query = Object.assign({}, getClientTimezoneQueryParams());
+      const query = Object.assign({}, getClientTimezoneQueryParams(), { clientKind: 'app' });
       socket = io({ query });
       socket.on('connect', ()=>{ console.log('socket connected', socket.id); });
       socket.on('connect', async ()=>{
@@ -3348,8 +3410,12 @@ function storeMessageRecord(msg, user){
   const record = Object.assign({}, msg);
   if(user){
     record.authorDisplay = (user && (user.name || user.uuid)) || msg.author || 'user';
+    record.authorAvatar = (user && user.profile && user.profile.photo) ? user.profile.photo : (msg.authorAvatar || '/import/defaultProfile.jpg');
   }else if(!record.authorDisplay){
     record.authorDisplay = msg.author || 'user';
+  }
+  if(!record.authorAvatar){
+    record.authorAvatar = msg.authorAvatar || '/import/defaultProfile.jpg';
   }
   messageStore[msg.id] = record;
 }
@@ -3365,6 +3431,41 @@ function formatReplyPreviewSnippet(text=''){
     if(!stripped) return '';
     return stripped.length > 80 ? stripped.slice(0,77) + '…' : stripped;
   }catch(e){ return ''; }
+}
+
+function formatReplyRawTextFallback(text=''){
+  try{
+    const normalized = String(text || '')
+      .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (_, alt, url)=>{
+        const trimmedAlt = String(alt || '').trim();
+        if(trimmedAlt) return trimmedAlt;
+        const source = String(url || '').trim();
+        return source.split('/').pop() || source;
+      })
+      .replace(/\[([^\]]+)\]\(([^)]*)\)/g, (_, label, url)=> String(label || url || '').trim())
+      .replace(/[>*_`#~]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if(!normalized) return '';
+    return normalized.length > 80 ? normalized.slice(0,77) + '…' : normalized;
+  }catch(e){ return ''; }
+}
+
+function formatReplyIndicatorSnippet(msg){
+  const snippet = formatReplyPreviewSnippet(msg?.text || '');
+  if(snippet) return snippet;
+  const rawTextFallback = formatReplyRawTextFallback(msg?.text || '');
+  if(rawTextFallback) return rawTextFallback;
+  if(Array.isArray(msg?.attachments) && msg.attachments.length){
+    const labels = msg.attachments.map(att=> att?.name || att?.url || '').filter(Boolean);
+    if(labels.length) return labels.join(', ');
+    const attachmentLabel = t('message_contains_attachment');
+    return attachmentLabel && attachmentLabel !== 'message_contains_attachment'
+      ? attachmentLabel
+      : 'This message includes an attachment.';
+  }
+  const emptyLabel = t('empty_message');
+  return emptyLabel && emptyLabel !== 'empty_message' ? emptyLabel : 'No message text';
 }
 
 function startReplyToMessage(messageId){
@@ -3480,14 +3581,26 @@ function buildReplyLinkMarkup(msg){
   if(!msg || !msg.replyTo) return '';
   const target = getMessageRecord(msg.replyTo);
   const labelText = target?.authorDisplay || target?.author || (t('unknown_user') || 'Unknown user');
-  const snippet = target ? formatReplyPreviewSnippet(target.text || '') : '';
-  const prefixRaw = t('replying_to_short') || t('replying_to') || 'Replying to';
+  const isDeletedTarget = !!target?.deleted;
+  const snippet = isDeletedTarget
+    ? '(deleted message)'
+    : target
+      ? formatReplyIndicatorSnippet(target)
+      : (t('original_message_missing') || 'Original message is not loaded yet.');
+  const prefixBase = t('replying_to_short') || t('replying_to') || 'Replying to';
+  const prefixRaw = `${String(prefixBase || 'Replying to').replace(/\s*:\s*$/,'')}:`;
   const safePrefix = escapeHtml(prefixRaw);
-  const safeLabel = escapeHtml(labelText);
-  const ariaLabel = `${prefixRaw} ${labelText}`.trim();
+  const safeSnippet = escapeHtml(snippet);
+  const showAvatar = !!(target && !isDeletedTarget);
+  const safeAvatar = escapeHtmlAttr(target?.authorAvatar || '/import/defaultProfile.jpg');
+  const safeAlt = escapeHtmlAttr(labelText);
+  const ariaLabel = `${prefixRaw} ${labelText} ${snippet}`.trim();
   const titleAttr = snippet ? ` title="${escapeHtmlAttr(snippet)}"` : '';
   const ariaAttr = ` aria-label="${escapeHtmlAttr(ariaLabel)}"`;
-  return `<button type="button" class="msg-reply-link" data-target-message="${escapeHtmlAttr(msg.replyTo)}"${titleAttr}${ariaAttr}>↩ ${safePrefix} ${safeLabel}</button>`;
+  const bodyHtml = showAvatar
+    ? `<span class="msg-reply-link-body"><img class="msg-reply-link-avatar" src="${safeAvatar}" alt="${safeAlt}"/><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`
+    : `<span class="msg-reply-link-body"><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`;
+  return `<button type="button" class="msg-reply-link" data-target-message="${escapeHtmlAttr(msg.replyTo)}"${titleAttr}${ariaAttr}><span class="msg-reply-link-prefix">${safePrefix}</span>${bodyHtml}</button>`;
 }
 
 function shouldGroupMessages(prevMsg, nextMsg){
@@ -3557,6 +3670,7 @@ function buildMessageFragmentHtml(msg, user, opts={}){
   const deleteActionLabel = t('delete_message') || 'Delete message';
   const replyLink = buildReplyLinkMarkup(msg);
   const replyLinkWrap = replyLink ? `<div class="msg-reply-link-wrap">${replyLink}</div>` : '';
+  const continuationReplyWrap = replyLink ? `<div class="msg-author-stack">${replyLinkWrap}</div>` : '';
   const canEdit = !!(state.user && msg && state.user.uuid === msg.author);
   const canDelete = canEdit;
   const editedTitle = msg.editedTs ? formatTimestamp(msg.editedTs) : '';
@@ -3589,8 +3703,10 @@ function buildMessageFragmentHtml(msg, user, opts={}){
       <div class="message message-fragment" data-message-id="${safeId}" data-room-id="${safeRoom}">
         <div class="msg-meta">
           <img class="avatar message-author-avatar" data-uuid="${safeAuthorAttr}" data-room-id="${safeRoom}" src="${safePhoto}" alt="${safeAlt}" onerror="this.style.display='none'"/>
-          <div class="msg-author" data-uuid="${safeAuthorAttr}" data-room-id="${safeRoom}">${displayName}</div>
-          ${replyLinkWrap}
+          <div class="msg-author-stack">
+            <div class="msg-author" data-uuid="${safeAuthorAttr}" data-room-id="${safeRoom}">${displayName}</div>
+            ${replyLinkWrap}
+          </div>
           ${metaRight}
         </div>
         ${reactionsWrap}
@@ -3602,7 +3718,7 @@ function buildMessageFragmentHtml(msg, user, opts={}){
       <div class="message message-fragment message-continuation" data-message-id="${safeId}" data-room-id="${safeRoom}">
         <div class="msg-meta msg-meta-continuation">
           <div class="msg-continuation-spacer"></div>
-          ${replyLinkWrap}
+          ${continuationReplyWrap}
           ${metaRight}
         </div>
         ${reactionsWrap}
@@ -3864,7 +3980,7 @@ async function handleGlobalDrop(ev){
     if(routeName === 'rooms'){
       await handleRoomFileUpload(file);
     }else if(routeName === 'messages'){
-      await handleDmFileUpload(file);
+      await handleDmFileUpload(file, { textareaEl: document.getElementById('dm-input') });
     }
   }catch(e){
     console.warn('file drop failed', e);
@@ -3889,6 +4005,7 @@ async function handleRoomFileUpload(file, textareaEl){
       }else{
         insertAtCursor(ta, `\n[${escapeHtml(name)}](${url})\n`);
       }
+      try{ ta.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
       ta.focus();
     }
   }catch(err){
@@ -4106,10 +4223,6 @@ function openReactionTooltip(messageId, emoji, anchorEl){
   tooltip.textContent = t('loading') || 'Loading...';
   document.body.appendChild(tooltip);
   positionFloatingPanel(tooltip, anchorEl, 'above-center');
-  tooltip.addEventListener('click', (ev)=>{
-    const replyBtn = ev.target.closest('.reaction-reply-btn');
-    if(replyBtn){ ev.preventDefault(); startReplyToMessage(messageId); }
-  });
   activeReactionTooltip = tooltip;
   refreshReactionTooltipContent(tooltip, messageId, emoji);
 }
@@ -4117,10 +4230,8 @@ function openReactionTooltip(messageId, emoji, anchorEl){
 async function refreshReactionTooltipContent(tooltipEl, messageId, emoji){
   if(!tooltipEl) return;
   const users = (messageReactionsCache[messageId] && messageReactionsCache[messageId][emoji]) || [];
-  const replyLabel = t('reply') || 'Reply';
-  const actionsHtml = `<div class="reaction-tooltip-actions"><button type="button" class="reaction-reply-btn">${replyLabel}</button></div>`;
   if(!users.length){
-    tooltipEl.innerHTML = `<div class="reaction-tooltip-header">${emoji}</div><div class="reaction-tooltip-empty">${t('no_reactions') || 'No reactions yet'}</div>${actionsHtml}`;
+    tooltipEl.innerHTML = `<div class="reaction-tooltip-header">${emoji}</div><div class="reaction-tooltip-empty">${t('no_reactions') || 'No reactions yet'}</div>`;
     return;
   }
   const records = await Promise.all(users.map(async uid=>{
@@ -4133,7 +4244,7 @@ async function refreshReactionTooltipContent(tooltipEl, messageId, emoji){
       return { name: escapeHtml(uid), photo: escapeHtmlAttr('/import/defaultProfile.jpg') };
     }
   }));
-  tooltipEl.innerHTML = `<div class="reaction-tooltip-header">${emoji}</div><ul class="reaction-tooltip-list">${records.map(record=>`<li><img src="${record.photo}" alt="${record.name}"/><span>${record.name}</span></li>`).join('')}</ul>${actionsHtml}`;
+  tooltipEl.innerHTML = `<div class="reaction-tooltip-header">${emoji}</div><ul class="reaction-tooltip-list">${records.map(record=>`<li><img src="${record.photo}" alt="${record.name}"/><span>${record.name}</span></li>`).join('')}</ul>`;
 }
 
 function positionFloatingPanel(panel, anchorEl, placement){

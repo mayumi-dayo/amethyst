@@ -1,0 +1,23 @@
+{
+  "name": "Amethyst",
+  "short_name": "Amethyst",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6eefe",
+  "theme_color": "#8a5fbf",
+  "description": "Internet Messenger and Microblogging",
+  "icons": [
+    {
+      "src": "/amethyst.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/amethyst.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

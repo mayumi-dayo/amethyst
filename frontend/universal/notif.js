@@ -6,6 +6,121 @@ import {
 import { getUniversalShared } from '/universal/shared.js';
 
 const notificationSoundRecentKeys = new Map();
+const PUSH_PUBLIC_KEY_PATH = '/api/push/public-key';
+const PUSH_SUBSCRIBE_PATH = '/api/push/subscribe';
+const PUSH_UNSUBSCRIBE_PATH = '/api/push/unsubscribe';
+let notificationDaemonSyncPromise = null;
+
+function clonePushSubscription(value){
+	if(typeof structuredClone === 'function') return structuredClone(value);
+	return JSON.parse(JSON.stringify(value));
+}
+
+function pushNotificationsSupported(){
+	return typeof window !== 'undefined'
+		&& typeof navigator !== 'undefined'
+		&& 'serviceWorker' in navigator
+		&& 'PushManager' in window;
+}
+
+function urlBase64ToUint8Array(base64String=''){
+	const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+	const normalized = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+	const rawData = atob(normalized);
+	return Uint8Array.from(rawData, ch=> ch.charCodeAt(0));
+}
+
+async function postNotificationDaemonJson(url, payload={}){
+	const response = await fetch(url, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json' },
+		credentials: 'same-origin',
+		body: JSON.stringify(payload)
+	});
+	if(!response.ok){
+		let errorBody = '';
+		try{ errorBody = await response.text(); }catch(e){}
+		throw new Error(errorBody || `notification daemon request failed: ${response.status}`);
+	}
+}
+
+async function getServiceWorkerRegistration(){
+	if(!pushNotificationsSupported()) return null;
+	try{
+		const existing = await navigator.serviceWorker.getRegistration();
+		return existing || null;
+	}catch(e){
+		return null;
+	}
+}
+
+async function unsubscribeNotificationDaemonSubscription(registration, subscription){
+	if(!registration || !registration.pushManager) return;
+	let activeSubscription = subscription || null;
+	if(!activeSubscription){
+		try{ activeSubscription = await registration.pushManager.getSubscription(); }catch(e){ activeSubscription = null; }
+	}
+	if(!activeSubscription) return;
+	const endpoint = activeSubscription.endpoint;
+	if(endpoint){
+		try{ await postNotificationDaemonJson(PUSH_UNSUBSCRIBE_PATH, { endpoint }); }catch(e){}
+	}
+	try{ await activeSubscription.unsubscribe(); }catch(e){}
+}
+
+async function syncNotificationDaemonSubscriptionInternal(){
+	const { state } = getUniversalShared();
+	const registration = await getServiceWorkerRegistration();
+	if(!registration || !registration.pushManager) return;
+	const currentUser = state.user && state.user.uuid ? state.user.uuid : '';
+	let subscription = null;
+	try{ subscription = await registration.pushManager.getSubscription(); }catch(e){ subscription = null; }
+	if(!currentUser || !browserNotifyEnabled() || typeof Notification === 'undefined' || Notification.permission === 'denied'){
+		await unsubscribeNotificationDaemonSubscription(registration, subscription);
+		return;
+	}
+	if(Notification.permission !== 'granted') return;
+	const keyResponse = await fetch(PUSH_PUBLIC_KEY_PATH, { credentials: 'same-origin', cache: 'no-store' }).catch(()=> null);
+	if(!keyResponse || !keyResponse.ok){
+		await unsubscribeNotificationDaemonSubscription(registration, subscription);
+		return;
+	}
+	const keyPayload = await keyResponse.json().catch(()=> ({}));
+	const publicKey = typeof keyPayload.publicKey === 'string' ? keyPayload.publicKey.trim() : '';
+	if(!publicKey){
+		await unsubscribeNotificationDaemonSubscription(registration, subscription);
+		return;
+	}
+	if(!subscription){
+		subscription = await registration.pushManager.subscribe({
+			userVisibleOnly: true,
+			applicationServerKey: urlBase64ToUint8Array(publicKey)
+		});
+	}
+	await postNotificationDaemonJson(PUSH_SUBSCRIBE_PATH, {
+		subscription: clonePushSubscription(subscription),
+		userAgent: typeof navigator !== 'undefined' ? (navigator.userAgent || '') : ''
+	});
+}
+
+export function syncNotificationDaemonSubscription(){
+	if(notificationDaemonSyncPromise) return notificationDaemonSyncPromise;
+	notificationDaemonSyncPromise = Promise.resolve()
+		.then(()=> syncNotificationDaemonSubscriptionInternal())
+		.catch(err=>{ console.warn('notification daemon sync failed', err); })
+		.finally(()=>{ notificationDaemonSyncPromise = null; });
+	return notificationDaemonSyncPromise;
+}
+
+export function disableNotificationDaemonSubscription(){
+	return Promise.resolve()
+		.then(async ()=>{
+			const registration = await getServiceWorkerRegistration();
+			if(!registration) return;
+			await unsubscribeNotificationDaemonSubscription(registration, null);
+		})
+		.catch(err=>{ console.warn('notification daemon unsubscribe failed', err); });
+}
 
 function browserNotifyKey(){
 	const { state } = getUniversalShared();
@@ -53,8 +168,15 @@ export function setBrowserNotifyEnabled(v){
 	try{ localStorage.setItem(browserNotifyKey(), v ? 'true' : 'false'); }catch(e){}
 	try{ if(state.user) state.user.notifyBrowserGlobal = !!v; }catch(e){}
 	if(v && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default'){
-		try{ Notification.requestPermission().catch(()=>{}); }catch(e){}
+		try{
+			Notification.requestPermission().then(()=>{
+				syncNotificationDaemonSubscription();
+			}).catch(()=>{});
+		}catch(e){}
+		return;
 	}
+	if(v) syncNotificationDaemonSubscription();
+	else disableNotificationDaemonSubscription();
 }
 
 function soundNotifyEnabledGlobal(){
@@ -177,7 +299,7 @@ function stripMarkdown(md=''){
 }
 
 function buildNotificationDisplay(notification){
-	const { t } = getUniversalShared();
+	const { t, findChannelById } = getUniversalShared();
 	const type = notification?.type;
 	const data = notification?.data || {};
 	const fallbackSender = data.senderName || data.authorName || data.senderUuid || data.authorUuid || t('someone') || 'Someone';
@@ -193,7 +315,8 @@ function buildNotificationDisplay(notification){
 		result.icon = data.senderAvatar || result.icon;
 	}else if(type === 'room-message'){
 		const preview = stripMarkdown(data.messageText || '') || (t('notification_room_no_text') || 'Open the room to view.');
-		const channelLabel = data.channel || t('notification_room_channel_label') || 'chat';
+		const channelRecord = data.roomId && data.channel ? findChannelById?.(data.roomId, data.channel) : null;
+		const channelLabel = data.channelName || channelRecord?.name || data.channel || t('notification_room_channel_label') || 'chat';
 		result.title = `${fallbackSender}:${channelLabel},${fallbackRoom}`;
 		result.body = preview;
 		result.icon = data.senderAvatar || result.icon;
@@ -212,6 +335,12 @@ function buildNotificationDisplay(notification){
 		const blogTitle = (data.blogTitle || '').trim();
 		result.title = `${fallbackSender} posted a new blog!`;
 		result.body = blogTitle || (t('notification_blog_post_no_title') || 'New blog entry');
+		result.icon = data.authorAvatar || result.icon;
+	}else if(type === 'blog-comment'){
+		const blogTitle = (data.blogTitle || '').trim() || (t('notification_blog_post_no_title') || 'blog');
+		const preview = stripMarkdown(data.commentText || '') || (t('notification_room_no_text') || 'Open to view.');
+		result.title = `${fallbackSender} commented on ${blogTitle}`;
+		result.body = preview;
 		result.icon = data.authorAvatar || result.icon;
 	}
 	return result;
@@ -365,6 +494,7 @@ export function bindNotificationHandlers(){
 	socket.on('notification', payload=>{
 		try{ handleServerNotification(payload); }catch(err){ console.warn('notification handler failed', err); }
 	});
+	syncNotificationDaemonSubscription();
 }
 
 function getTopbarButton(route){
@@ -413,27 +543,6 @@ export function clearPendingScroll(roomId){
 }
 
 export function renderUnreadIndicator(roomId){
-	const { state } = getUniversalShared();
-	if(!roomId) return;
-	const inputRow = document.querySelector('.chat-input-row');
-	const count = state.pendingScroll[roomId] || 0;
-	if(!count || !inputRow){
-		const existing = document.getElementById('unread-indicator');
-		if(existing) existing.remove();
-		return;
-	}
-	let btn = document.getElementById('unread-indicator');
-	if(!btn){
-		btn = document.createElement('button');
-		btn.id = 'unread-indicator';
-		btn.className = 'btn';
-		btn.style.marginRight = '8px';
-		btn.addEventListener('click', ()=>{
-			const chat = document.querySelector('.chat-history');
-			if(chat) chat.scrollTop = chat.scrollHeight;
-			clearPendingScroll(roomId);
-		});
-		inputRow.insertBefore(btn, inputRow.firstChild);
-	}
-	btn.textContent = `${count} new`;
+	const existing = document.getElementById('unread-indicator');
+	if(existing) existing.remove();
 }

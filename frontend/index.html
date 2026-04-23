@@ -3,8 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#8a5fbf" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Amethyst" />
     <title>Amethyst (beta)</title>
     <link rel="icon" type="image/png" href="/amethyst.png">
+    <link rel="apple-touch-icon" href="/amethyst.png">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link id="app-shared-stylesheet" rel="stylesheet" href="/css/styles.shared.css">
     <link id="app-stylesheet" rel="stylesheet" href="/css/styles.desktop.css">
     <link id="app-theme-stylesheet" rel="stylesheet" href="/css/themes.css">
@@ -23,15 +29,15 @@
           <!-- user profile will be injected here -->
         </div>
         <div class="right">
-          <button id="voice-window-toggle" class="topbtn voice-window-toggle hidden" type="button" aria-pressed="false">Voice</button>
           <button data-route="#friends" class="topbtn">Friends</button>
           <button data-route="#settings" class="topbtn">Settings</button>
+          <button id="voice-window-toggle" class="topbtn voice-window-toggle hidden" type="button" aria-pressed="false">Voice</button>
           <div class="speed-dial-wrapper">
-            <button id="speed-dial-btn" class="topbtn speed-dial-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="speed-dial-popup">Speed Dial</button>
+            <button id="speed-dial-btn" class="topbtn speed-dial-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="speed-dial-popup">Menu</button>
             <div id="speed-dial-popup" class="speed-dial-popup" role="dialog" aria-modal="false" aria-labelledby="speed-dial-title" hidden>
               <div class="speed-dial-header">
                 <button type="button" id="speed-dial-device-back" class="btn speed-dial-back-btn hidden" aria-label="Back">Back</button>
-                <span id="speed-dial-title">Speed Dial</span>
+                <span id="speed-dial-title">Menu</span>
               </div>
               <div id="speed-dial-main-pane" class="speed-dial-main-pane">
                 <form id="speed-dial-form" class="speed-dial-form">
@@ -42,6 +48,10 @@
                       <input id="speed-dial-status" type="text" maxlength="140" placeholder="Set a quick status" />
                     </label>
                     <button type="submit" id="speed-dial-apply" class="btn speed-dial-apply-btn">Save</button>
+                  </div>
+                  <div class="speed-dial-nav-row">
+                    <button type="button" id="speed-dial-friends" class="btn speed-dial-nav-btn">Friends</button>
+                    <button type="button" id="speed-dial-settings" class="btn speed-dial-nav-btn">Settings</button>
                   </div>
                   <div id="speed-dial-voice-section" class="speed-dial-voice-section">
                     <div id="speed-dial-voice-label" class="speed-dial-section-label"><span>Voice</span></div>

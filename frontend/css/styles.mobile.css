@@ -8,7 +8,7 @@ body.mobile-app #topbar .topbtn{margin-right:0}
 body.mobile-app .top-user-center{flex:0 1 auto;min-width:0;padding:0;align-items:flex-start;justify-content:center}
 body.mobile-app .top-user-center .user-text{min-width:0}
 body.mobile-app .top-user-center .user-name,body.mobile-app .top-user-center .user-uuid{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.mobile-app .speed-dial-modal-backdrop{z-index:220;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);align-items:flex-end;justify-content:center}
+body.mobile-app .speed-dial-modal-backdrop{z-index:220;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);align-items:flex-end;justify-content:center;background:rgba(0,0,0,0.55)}
 body.mobile-app .speed-dial-modal-backdrop[hidden]{display:none !important}
 body.mobile-app .speed-dial-mobile-modal{width:min(100%,360px);max-width:360px;padding:0;margin:0;border:0;background:transparent;box-shadow:none;display:block}
 body.mobile-app .speed-dial-popup.speed-dial-mobile-popup{position:static;top:auto;right:auto;width:100%;min-height:0;max-height:min(calc(var(--mobile-viewport-height,100dvh) - 108px),520px);padding:12px;border:2px solid var(--border);box-shadow:0 12px 28px rgba(0,0,0,0.35);overflow:auto}
@@ -38,6 +38,8 @@ body.mobile-app .chat-history,body.mobile-app .blog-comments-history{flex:1 1 au
 body.mobile-app .input-panel,body.mobile-app .blog-comments-input{flex:0 0 auto;position:static;bottom:auto;z-index:auto;min-width:0;width:100%}
 body.mobile-app .chat-input-row{width:100%;min-width:0;display:flex;align-items:flex-end}
 body.mobile-app .chat-input-row textarea{min-width:0;width:auto}
+body.mobile-app .image-link-preview-item{max-height:40vh}
+body.mobile-app .image-link-preview-item img{max-height:40vh}
 body.mobile-app .message .msg-action-panel{display:none !important}
 body.mobile-app .mobile-messages-list-pane{display:flex}
 body.mobile-app .mobile-messages-list-pane .messages-side{width:100%;min-width:0;flex:1 1 auto;border-right-width:0}

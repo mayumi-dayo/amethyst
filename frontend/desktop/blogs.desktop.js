@@ -169,11 +169,11 @@ export async function renderBlogsPage(el){
             <span class="blog-author-name"></span>
           </div>
           <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(b.title)}</strong></div>
-          <div class="blog-header-right"><div class="blog-time">${time}</div></div>
         </div>
         <div class="blog-body">${renderMarkdown(b.markdown||'')}</div>
         <div class="blog-footer">
           <div class="blog-footer-left">
+            <div class="blog-time">${time}</div>
             ${deleteBtnHtml}
           </div>
           <div class="blog-footer-right">
@@ -310,6 +310,7 @@ function updateBlogCommentsHeader(){
   if(input){
     input.disabled = !hasBlog;
     input.value = hasBlog ? (readLocalDraft(shared, getBlogCommentDraftScope(selectedBlog.id), 'text') ?? '') : '';
+    try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
   }
 }
 
@@ -468,6 +469,7 @@ function wireBlogCommentInput(){
       getDesktopShared().updateBlogCommentCountState(blogId, Number.isFinite(res?.commentsCount) ? res.commentsCount : state.blogComments[blogId].length);
       clearLocalDraft(shared, getBlogCommentDraftScope(blogId), 'text');
       input.value = '';
+      try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
       await renderBlogComments(blogId);
     }catch(e){
       alert(e.error || 'Failed to send comment');
@@ -483,37 +485,60 @@ function wireBlogCommentInput(){
 
 export async function renderBlogNewPage(el){
   const shared = getDesktopShared();
-  const { state, t, uploadFile, insertAtCursor, qs, api, renderRoute, escapeHtml } = shared;
+  const { state, t, uploadFile, insertAtCursor, qs, api, renderRoute, escapeHtml, renderMarkdown } = shared;
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
   const blogDraftScope = getBlogNewDraftScope();
   const draftTitle = readLocalDraft(shared, blogDraftScope, 'title') ?? '';
   const draftMarkdown = readLocalDraft(shared, blogDraftScope, 'markdown') ?? '';
   el.innerHTML = `
-    <div class="window">
-      <h3>${t('post_blog') || (t('new') + ' ' + t('blogs'))}</h3>
-      <div class="row" style="margin-top:8px">
-        <label style="display:block;margin-bottom:4px">${t('title')}</label>
-        <input id="blog-title" class="amethyst-input" style="width:100%" placeholder="${t('title')}" value="${escapeHtml(draftTitle)}" />
+    <div class="blog-new-layout">
+      <div class="window blog-new-editor-panel">
+        <h3>${t('post_blog') || (t('new') + ' ' + t('blogs'))}</h3>
+        <div class="row" style="margin-top:8px">
+          <label style="display:block;margin-bottom:4px">${t('title')}</label>
+          <input id="blog-title" class="amethyst-input" style="width:100%" placeholder="${t('title')}" value="${escapeHtml(draftTitle)}" />
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label style="display:block;margin-bottom:4px">${t('markdown')}</label>
+          <textarea id="blog-md" class="amethyst-input" rows="14" style="width:100%">${escapeHtml(draftMarkdown)}</textarea>
+        </div>
+        <div class="row" style="margin-top:8px;display:flex;align-items:center;gap:8px">
+          <input id="blog-image-input" type="file" accept="image/*" style="display:none" />
+          <button id="blog-image-btn" class="btn">${t('upload_image')||'Upload image'}</button>
+          <span class="input-hint">![alt](data-url) will be inserted at cursor</span>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px">
+          <button id="blog-publish" class="btn">${t('publish')||'Publish'}</button>
+          <button id="blog-cancel" class="btn">${t('back')}</button>
+        </div>
       </div>
-      <div class="row" style="margin-top:8px">
-        <label style="display:block;margin-bottom:4px">${t('markdown')}</label>
-        <textarea id="blog-md" class="amethyst-input" rows="14" style="width:100%">${escapeHtml(draftMarkdown)}</textarea>
-      </div>
-      <div class="row" style="margin-top:8px;display:flex;align-items:center;gap:8px">
-        <input id="blog-image-input" type="file" accept="image/*" style="display:none" />
-        <button id="blog-image-btn" class="btn">${t('upload_image')||'Upload image'}</button>
-        <span style="font-size:12px;color:#666">![alt](data-url) will be inserted at cursor</span>
-      </div>
-      <div style="margin-top:12px;display:flex;gap:8px">
-        <button id="blog-publish" class="btn">${t('publish')||'Publish'}</button>
-        <button id="blog-cancel" class="btn">${t('back')}</button>
+      <div class="window blog-new-preview-panel">
+        <h3>${t('preview') || 'Preview'}</h3>
+        <div id="blog-new-preview" class="blog-new-preview-body"></div>
       </div>
     </div>
   `;
   const input = qs('#blog-image-input'); const btn = qs('#blog-image-btn'); const ta = qs('#blog-md');
   const titleInput = qs('#blog-title');
-  titleInput?.addEventListener('input', ()=> writeLocalDraft(shared, blogDraftScope, 'title', titleInput.value));
-  ta?.addEventListener('input', ()=> writeLocalDraft(shared, blogDraftScope, 'markdown', ta.value));
+  const previewEl = qs('#blog-new-preview');
+  const renderPreview = ()=>{
+    if(!previewEl) return;
+    const title = titleInput?.value.trim() || (t('title') || 'Title');
+    const markdown = ta?.value || '';
+    previewEl.innerHTML = `
+      <div class="blog-entry blog-entry-preview">
+        <div class="blog-header">
+          <div class="blog-author" data-author-uuid="${escapeHtml(state.user?.uuid || '')}">
+            <img class="blog-author-pic" src="${escapeHtml(state.user?.profile?.photo || '/import/defaultProfile.jpg')}" alt="author" />
+            <span class="blog-author-name">${escapeHtml(state.user?.name || state.user?.uuid || 'You')}</span>
+          </div>
+          <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(title)}</strong></div>
+        </div>
+        <div class="blog-body">${renderMarkdown(markdown)}</div>
+      </div>`;
+  };
+  titleInput?.addEventListener('input', ()=>{ writeLocalDraft(shared, blogDraftScope, 'title', titleInput.value); renderPreview(); });
+  ta?.addEventListener('input', ()=>{ writeLocalDraft(shared, blogDraftScope, 'markdown', ta.value); renderPreview(); });
   btn.addEventListener('click', ()=> input.click());
   input.addEventListener('change', async (ev)=>{
     const f = ev.target.files && ev.target.files[0]; if(!f) return;
@@ -530,8 +555,10 @@ export async function renderBlogNewPage(el){
         insertAtCursor(ta, `\n[${escapeHtml(name)}](${url})\n`);
       }
       writeLocalDraft(shared, blogDraftScope, 'markdown', ta.value);
+      renderPreview();
     }catch(e){ alert('upload failed'); }
   });
+  renderPreview();
   qs('#blog-cancel').addEventListener('click', ()=>{ location.hash = '#blogs'; renderRoute(); });
   qs('#blog-publish').addEventListener('click', async ()=>{
     const title = qs('#blog-title').value.trim(); const md = qs('#blog-md').value;

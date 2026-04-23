@@ -190,7 +190,7 @@ export async function renderMySpaceEditPage(el){
         <div class="row" style="margin-top:8px;display:flex;align-items:center;gap:8px">
           <input id="bio-image-input" type="file" accept="image/*" style="display:none" />
           <button id="bio-image-btn" class="btn">${t('upload_image')||'Upload image'}</button>
-          <span style="font-size:12px;color:#666">![alt](url) will be inserted at cursor</span>
+          <span class="input-hint">![alt](url) will be inserted at cursor</span>
         </div>
       </div>
       <div class="myspace-edit-preview-panel">

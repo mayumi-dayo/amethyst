@@ -1,5 +1,62 @@
 import { getMobileShared } from '/mobile/shared.mobile.js';
 
+const IMAGE_PREVIEW_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(?:[?#][^\s)]*)?$/i;
+const IMAGE_PREVIEW_MARKDOWN_RE = /!\[[^\]]*\]\(([^)\s]+)\)/ig;
+const IMAGE_PREVIEW_URL_RE = /(?:https?:\/\/[^\s<>")]+|\/(?:uploads|import)\/[^\s<>")]+)/ig;
+
+function resolveComposerPreviewUrl(rawUrl){
+  const value = String(rawUrl || '').trim();
+  if(!value) return '';
+  try{ return new URL(value, location.origin).toString(); }catch(e){ return value; }
+}
+
+function findComposerImagePreviewUrls(text){
+  const value = String(text || '');
+  const results = [];
+  const seen = new Set();
+  for(const match of value.matchAll(IMAGE_PREVIEW_MARKDOWN_RE)){
+    const url = match && match[1] ? String(match[1]).trim() : '';
+    if(url && IMAGE_PREVIEW_EXT_RE.test(url) && !seen.has(url)){
+      seen.add(url);
+      results.push(url);
+    }
+  }
+  const urls = value.match(IMAGE_PREVIEW_URL_RE) || [];
+  urls.forEach(url=>{
+    const normalized = String(url || '').trim();
+    if(normalized && IMAGE_PREVIEW_EXT_RE.test(normalized) && !seen.has(normalized)){
+      seen.add(normalized);
+      results.push(normalized);
+    }
+  });
+  return results;
+}
+
+function renderComposerImagePreview(previewEl, text, t){
+  if(!previewEl) return;
+  const rawUrls = findComposerImagePreviewUrls(text);
+  if(!rawUrls.length){
+    previewEl.hidden = true;
+    previewEl.innerHTML = '';
+    return;
+  }
+  previewEl.innerHTML = '';
+  const list = document.createElement('div');
+  list.className = 'image-link-preview-list';
+  rawUrls.forEach(rawUrl=>{
+    const resolvedUrl = resolveComposerPreviewUrl(rawUrl);
+    const item = document.createElement('div');
+    item.className = 'image-link-preview-item';
+    const image = document.createElement('img');
+    image.src = resolvedUrl;
+    image.alt = rawUrl;
+    item.appendChild(image);
+    list.appendChild(item);
+  });
+  previewEl.appendChild(list);
+  previewEl.hidden = false;
+}
+
 function normalizeChannelEntry(entry){
   if(!entry) return null;
   let type = 'text';
@@ -472,18 +529,19 @@ export async function renderRoomsPage(el){
                   <h3 style="margin:0">${ activeChannelLabel ? ('# ' + escapeHtml(activeChannelLabel)) : escapeHtml(activeRoomObj?.name||'Room') }</h3>
                 </div>
                 <div class="mobile-room-actions">
-                  <button id="room-members-btn" class="btn"${state.activeRoomId ? '' : ' disabled'}>${t('members') || 'Members'}</button>
+                  <button id="room-members-btn" class="btn"${state.activeRoomId ? '' : ' disabled'}>${t('members_label') || 'Members'}</button>
                 </div>
               </div>
               <div id="chat" class="chat-history"></div>
             </div>
             <div class="panel input-panel">
+              <div id="room-image-preview" class="reply-preview" hidden></div>
               <div id="room-reply-preview" class="reply-preview" hidden></div>
               <div id="typing-indicator-room-${escapeHtml(state.activeRoomId || 'none')}-${escapeHtml(state.activeChannel || 'none')}" class="typing-indicator" style="display:none"></div>
               <div class="chat-input-row">
                 <button id="attach-btn" class="btn">🖼️</button>
                 <input id="file-input" type="file" accept="*/*" style="display:none" />
-                <textarea id="msg-input" rows="2" style="flex:1" placeholder="${escapedMessagePlaceholder}" ${state.activeChannel? '':'disabled'}></textarea>
+                <textarea id="msg-input" rows="1" style="flex:1" placeholder="${escapedMessagePlaceholder}" ${state.activeChannel? '':'disabled'}></textarea>
                 <button id="send-msg" class="btn" ${state.activeChannel? '':'disabled'}>${t('send')}</button>
               </div>
             </div>
@@ -620,6 +678,7 @@ export async function renderRoomsPage(el){
     try{
       const d = getDraft(state.activeRoomId, state.activeChannel);
       if(typeof d === 'string') roomInput.value = d;
+      try{ roomInput.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
       try{
         const posRaw = localStorage.getItem(`caret:${(state.user?.uuid)||'anon'}:${state.activeRoomId}:${state.activeChannel}`);
         if(posRaw){ const pos = JSON.parse(posRaw); if(pos && typeof pos.s==='number' && typeof pos.e==='number'){ roomInput.selectionStart = pos.s; roomInput.selectionEnd = pos.e; } }
@@ -666,6 +725,9 @@ export async function renderRoomsPage(el){
 
   const sendBtn = document.getElementById('send-msg');
   sendBtn.removeEventListener?.('click', ()=>{});
+  const roomTa = document.getElementById('msg-input');
+  const roomImagePreviewEl = document.getElementById('room-image-preview');
+  const syncRoomImagePreview = ()=> renderComposerImagePreview(roomImagePreviewEl, roomTa?.value || '', t);
   sendBtn.addEventListener('click', async ()=>{
     const text = document.getElementById('msg-input').value;
     if(!text) return;
@@ -680,7 +742,16 @@ export async function renderRoomsPage(el){
     if(socket && socket.connected){
       socket.emit('message', payload);
       socket.emit('typing:stop', { roomId: payload.roomId, channel: payload.channel });
-      try{ document.getElementById('msg-input').value = ''; clearDraft(state.activeRoomId, state.activeChannel); maybeScroll(chat); }catch(e){}
+      try{
+        const input = document.getElementById('msg-input');
+        if(input){
+          input.value = '';
+          try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+        }
+        clearDraft(state.activeRoomId, state.activeChannel);
+        maybeScroll(chat);
+      }catch(e){}
+      syncRoomImagePreview();
       shared.clearPendingReply({ roomId: payload.roomId, channel: payload.channel });
       try{ emitActivity(); }catch(e){}
     }else{
@@ -688,6 +759,14 @@ export async function renderRoomsPage(el){
         const resp = await api('/messages','POST', payload);
         const created = resp && resp.msg ? normalizeMessage(resp.msg) : null;
         try{ clearDraft(state.activeRoomId, state.activeChannel); }catch(e){}
+        try{
+          const input = document.getElementById('msg-input');
+          if(input){
+            input.value = '';
+            try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+          }
+        }catch(e){}
+        syncRoomImagePreview();
         shared.clearPendingReply({ roomId: payload.roomId, channel: payload.channel });
         if(created){
           insertMessagesToState([created]);
@@ -700,16 +779,25 @@ export async function renderRoomsPage(el){
       try{ emitActivity(); }catch(e){}
     }
   });
-  const roomTa = document.getElementById('msg-input');
   if(roomTa){
     roomTa.addEventListener('input', ()=>{
       if(state.activeRoomId && state.activeChannel){
         emitTyping(state.activeRoomId, state.activeChannel);
       }
+      syncRoomImagePreview();
+    });
+    roomTa.addEventListener('paste', async (ev)=>{
+      const files = Array.from(ev.clipboardData?.files || []).filter(file=> /^image\//.test(file.type || ''));
+      if(!files.length) return;
+      ev.preventDefault();
+      for(const file of files){
+        await handleRoomFileUpload(file, roomTa);
+      }
     });
     roomTa.addEventListener('keydown', (ev)=>{
       if(ev.key === 'Enter' && ev.shiftKey){ ev.preventDefault(); sendBtn.click(); }
     });
+    syncRoomImagePreview();
   }
 
   shared.qsa('#members-side .friend').forEach(async fe => {

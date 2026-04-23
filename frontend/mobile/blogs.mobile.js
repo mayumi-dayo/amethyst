@@ -149,11 +149,11 @@ export async function renderBlogsPage(el){
             <span class="blog-author-name"></span>
           </div>
           <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(b.title)}</strong></div>
-          <div class="blog-header-right"><div class="blog-time">${time}</div></div>
         </div>
         <div class="blog-body">${renderMarkdown(b.markdown||'')}</div>
         <div class="blog-footer">
           <div class="blog-footer-left">
+            <div class="blog-time">${time}</div>
             ${deleteBtnHtml}
           </div>
           <div class="blog-footer-right">
@@ -308,6 +308,7 @@ function updateBlogCommentsHeader(){
   if(input){
     input.disabled = !hasBlog;
     input.value = hasBlog ? (readLocalDraft(shared, getBlogCommentDraftScope(selectedBlog.id), 'text') ?? '') : '';
+    try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
   }
 }
 
@@ -485,6 +486,7 @@ function wireBlogCommentInput(){
       updateBlogCommentsButtonLabel(blogId);
       clearLocalDraft(shared, getBlogCommentDraftScope(blogId), 'text');
       input.value = '';
+      try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
       await renderBlogComments(blogId);
     }catch(e){
       alert(e.error || 'Failed to send comment');
@@ -519,7 +521,7 @@ export async function renderBlogNewPage(el){
       <div class="row" style="margin-top:8px;display:flex;align-items:center;gap:8px">
         <input id="blog-image-input" type="file" accept="image/*" style="display:none" />
         <button id="blog-image-btn" class="btn">${t('upload_image')||'Upload image'}</button>
-        <span style="font-size:12px;color:#666">![alt](data-url) will be inserted at cursor</span>
+        <span class="input-hint">![alt](data-url) will be inserted at cursor</span>
       </div>
       <div style="margin-top:12px;display:flex;gap:8px">
         <button id="blog-publish" class="btn">${t('publish')||'Publish'}</button>
