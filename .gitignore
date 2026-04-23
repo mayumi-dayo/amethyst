@@ -1,0 +1,4 @@
+server/node_modules/
+server/uploads/
+server/db.json
+server/package-lock.json

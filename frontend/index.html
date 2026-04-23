@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
     <meta name="theme-color" content="#8a5fbf" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -78,45 +78,6 @@
 
     <script src="/socket.io/socket.io.js"></script>
     <script>
-      function showBootError(label, detail) {
-        try {
-          let el = document.getElementById('boot-error-overlay');
-          if (!el) {
-            el = document.createElement('pre');
-            el.id = 'boot-error-overlay';
-            el.style.position = 'fixed';
-            el.style.left = '0';
-            el.style.right = '0';
-            el.style.bottom = '0';
-            el.style.maxHeight = '45vh';
-            el.style.overflow = 'auto';
-            el.style.margin = '0';
-            el.style.padding = '10px';
-            el.style.background = '#220';
-            el.style.color = '#f88';
-            el.style.font = '12px/1.4 monospace';
-            el.style.zIndex = '999999';
-            document.body.appendChild(el);
-          }
-          const text = `[boot-error] ${label}\n${String(detail || '')}`;
-          el.textContent = text;
-        } catch (_) {}
-      }
-
-      window.addEventListener('error', ev => {
-        const msg = ev && (ev.message || (ev.error && ev.error.message)) || 'Unknown error';
-        const where = ev && ev.filename ? `${ev.filename}:${ev.lineno || 0}:${ev.colno || 0}` : '';
-        const stack = ev && ev.error && ev.error.stack ? `\n${ev.error.stack}` : '';
-        showBootError(msg, `${where}${stack}`);
-      });
-
-      window.addEventListener('unhandledrejection', ev => {
-        const reason = ev && ev.reason;
-        const message = reason && reason.message ? reason.message : String(reason || 'Unhandled rejection');
-        const stack = reason && reason.stack ? `\n${reason.stack}` : '';
-        showBootError(message, stack);
-      });
-
       const mobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i;
       const isTouchMac = /Macintosh/i.test(navigator.userAgent || '') && navigator.maxTouchPoints > 1;
       const appScript = document.createElement('script');

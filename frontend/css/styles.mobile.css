@@ -1,4 +1,4 @@
-body.mobile-app{padding:0;height:var(--mobile-viewport-height,100dvh);overflow:hidden}
+body.mobile-app{padding:0;height:var(--mobile-viewport-height,100dvh);overflow:hidden;overscroll-behavior:contain}
 body.mobile-app #app{position:relative;height:var(--mobile-viewport-height,100dvh);min-height:var(--mobile-viewport-height,100dvh);display:flex;flex-direction:column;overflow:hidden}
 body.mobile-app #topbar{position:sticky;top:0;z-index:20;align-items:center;gap:8px;padding:6px;border-width:3px;margin:0}
 body.mobile-app #topbar .left,body.mobile-app #topbar .right{display:flex;align-items:center;gap:8px}

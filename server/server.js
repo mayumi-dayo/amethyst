@@ -217,9 +217,11 @@ const VOICE_SERVER_SECRET = process.env.VOICE_SERVER_SECRET || SERVER_CONF.voice
 const VOICE_TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, SERVER_CONF.voice_token_ttl_ms, 60 * 1000);
 const VOICE_BRIDGE_RETRY_MS = getNumberConfigValue(process.env.VOICE_BRIDGE_RETRY_MS, SERVER_CONF.voice_bridge_retry_ms, 5000);
 const CLIENT_CACHE_DATA = getBooleanConfigValue(process.env.CLIENT_CACHE_DATA, SERVER_CONF.client_cache_data) ?? true;
+const DEBUG_FRONTEND = getBooleanConfigValue(process.env.DEBUG_FRONTEND, process.env.DEBUG, SERVER_CONF.debug) ?? false;
 const PUSH_SUBJECT = getStringConfigValue(process.env.PUSH_SUBJECT, SERVER_CONF.push_subject, 'mailto:noreply@amethyst.local');
 const PUSH_PUBLIC_KEY = getStringConfigValue(process.env.PUSH_PUBLIC_KEY, SERVER_CONF.push_public_key, SERVER_CONF.vapid_public_key);
 const PUSH_PRIVATE_KEY = getStringConfigValue(process.env.PUSH_PRIVATE_KEY, SERVER_CONF.push_private_key, SERVER_CONF.vapid_private_key);
+const FRONTEND_ENTRY_FILE = DEBUG_FRONTEND ? 'debug.html' : 'index.html';
 const VOICE_BRIDGE_SOCKET_OPTIONS = buildVoiceBridgeSocketOptions(VOICE_SERVER_URL, {
   caPath: VOICE_SERVER_CA_PATH,
   rejectUnauthorized: VOICE_SERVER_REJECT_UNAUTHORIZED === null ? undefined : VOICE_SERVER_REJECT_UNAUTHORIZED
@@ -651,7 +653,7 @@ function collectRecentMessages(db, roomIds, limitPerRoom = DEFAULT_HISTORY_LIMIT
 const app = express();
 app.use(bodyParser.json({limit:'5mb'}));
 app.use(cors());
-app.use(express.static(FRONTEND_DIR));
+app.use(express.static(FRONTEND_DIR, { index: false }));
 app.use('/assets', express.static(ASSETS_DIR));
 app.use('/import', express.static(path.join(ASSETS_DIR, 'import')));
 app.use('/i18n', express.static(path.join(ASSETS_DIR, 'i18n')));
@@ -2564,9 +2566,9 @@ app.post('/api/room-settings/:id', authMiddleware, (req,res)=>{
   }catch(err){ return res.status(500).json({ error: 'failed' }); }
 });
 
-// fallback to serve web index.html
+// fallback to serve the configured web entry HTML
 app.get('*', (req,res)=>{
-  res.sendFile(path.join(FRONTEND_DIR, 'index.html'));
+  res.sendFile(path.join(FRONTEND_DIR, FRONTEND_ENTRY_FILE));
 });
 
 async function startServer(){

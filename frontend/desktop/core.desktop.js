@@ -3606,6 +3606,7 @@ function buildReplyLinkMarkup(msg){
 function shouldGroupMessages(prevMsg, nextMsg){
   if(!prevMsg || !nextMsg) return false;
   if(prevMsg.deleted || nextMsg.deleted) return false;
+  if(nextMsg.replyTo) return false;
   if(!prevMsg.author || !nextMsg.author) return false;
   if(prevMsg.author !== nextMsg.author) return false;
   if((prevMsg.roomId || '') !== (nextMsg.roomId || '')) return false;
@@ -3811,11 +3812,7 @@ async function appendMessageToActiveChat(msg, opts={}){
     if(lastGroupRecord && lastGroupRecord.deleted){
       // skip appending to a group whose most recent message has been deleted
     }else{
-    const lastAuthor = lastGroup.dataset.author || '';
-    const lastRoom = lastGroup.dataset.roomId || '';
-    const lastChannel = lastGroup.dataset.channel || '';
-    const lastTs = Number(lastGroup.dataset.lastTs || '0');
-    if(lastAuthor === (msg.author || '') && lastRoom === (msg.roomId || '') && lastChannel === (msg.channel || '') && Number.isFinite(tsNum) && Number.isFinite(lastTs) && Math.abs(tsNum - lastTs) <= MESSAGE_GROUP_WINDOW_MS){
+    if(lastGroupRecord && shouldGroupMessages(lastGroupRecord, msg)){
       const fragmentHtml = buildMessageFragmentHtml(msg, userObj, { isFirst: false });
       if(fragmentHtml){
         const temp = document.createElement('div');
