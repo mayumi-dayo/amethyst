@@ -86,6 +86,7 @@ import {
   disableNotificationDaemonSubscription,
   getNotificationSoundVolume,
   playNotificationSound,
+  requestBrowserNotificationPermissionOnLogin,
   renderUnreadIndicator,
   setBrowserNotifyEnabled,
   setNotificationSoundName,
@@ -1188,7 +1189,8 @@ async function init(){
     getClientTimezonePayload,
     renderRoute,
     refreshFriendInviteIndicator,
-    hydrateRecentMessagesFromCache
+    hydrateRecentMessagesFromCache,
+    requestBrowserNotificationPermissionOnLogin
   });
   ensureMobileViewportSync();
   ensureMobileNavigationShell();
@@ -1248,7 +1250,7 @@ function setTopbarButtonHighlight(routeOrButton, highlight){
     btn.dataset.baseLabel = base;
   }
   if(!base) return;
-  const emphasized = `-- ${base} --`;
+  const emphasized = `[ ${base} ]`;
   btn.textContent = highlight ? emphasized : base;
   btn.classList.toggle('topbtn-highlight', !!highlight);
 }
@@ -1257,8 +1259,18 @@ function getFriendsTopbarButton(){
   return getTopbarButton('friends');
 }
 
+function getMenuTopbarButton(){
+  return document.getElementById('speed-dial-btn');
+}
+
+function getMenuFriendsButton(){
+  return document.getElementById('speed-dial-friends');
+}
+
 function updateFriendsTopbarInviteIndicator(hasInvites){
   setTopbarButtonHighlight(getFriendsTopbarButton(), hasInvites);
+  setTopbarButtonHighlight(getMenuTopbarButton(), hasInvites);
+  setTopbarButtonHighlight(getMenuFriendsButton(), hasInvites);
 }
 
 function isLikelyDmRoom(roomId){

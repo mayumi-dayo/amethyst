@@ -179,6 +179,18 @@ export function setBrowserNotifyEnabled(v){
 	else disableNotificationDaemonSubscription();
 }
 
+export async function requestBrowserNotificationPermissionOnLogin(){
+	if(typeof window === 'undefined' || !('Notification' in window)) return;
+	if(Notification.permission !== 'default'){
+		if(Notification.permission === 'granted') syncNotificationDaemonSubscription();
+		return;
+	}
+	try{
+		const result = await Notification.requestPermission();
+		if(result === 'granted') syncNotificationDaemonSubscription();
+	}catch(e){}
+}
+
 function soundNotifyEnabledGlobal(){
 	const { state } = getUniversalShared();
 	try{
@@ -511,7 +523,9 @@ function setTopbarButtonHighlight(routeOrButton, highlight){
 		btn.dataset.baseLabel = base;
 	}
 	if(!base) return;
-	btn.textContent = highlight ? `-- ${base} --` : base;
+	const isMobileShell = !!document.body?.classList.contains('mobile-app');
+	const emphasized = isMobileShell ? `[ ${base} ]` : `-- ${base} --`;
+	btn.textContent = highlight ? emphasized : base;
 	btn.classList.toggle('topbtn-highlight', !!highlight);
 }
 

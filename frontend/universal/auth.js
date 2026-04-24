@@ -29,7 +29,8 @@ const authDeps = {
 	getClientTimezonePayload: null,
 	renderRoute: null,
 	refreshFriendInviteIndicator: null,
-	hydrateRecentMessagesFromCache: null
+	hydrateRecentMessagesFromCache: null,
+	requestBrowserNotificationPermissionOnLogin: null
 };
 
 function t(key){
@@ -191,6 +192,7 @@ export async function renderLoginView(el){
 			await applyUserSessionPreferences(response.user);
 			try{ state.showMembersPanel = authDeps.getMembersPanelPref ? authDeps.getMembersPanelPref() : true; }catch(e){}
 			authDeps.connectSocket?.();
+			await Promise.resolve(authDeps.requestBrowserNotificationPermissionOnLogin?.());
 			reportClientTimezone();
 			const post = (function(){ try{ return sessionStorage.getItem('post_login_route'); }catch(e){ return null; } })();
 			try{ sessionStorage.removeItem('post_login_route'); }catch(e){}

@@ -69,14 +69,21 @@ export function configureMobileSpeedDial(config={}){
 	Object.assign(speedDialDeps, config);
 }
 
+function applyTranslatedButtonLabel(button, label){
+	if(!button) return;
+	const baseLabel = String(label || '').trim();
+	if(!baseLabel) return;
+	button.dataset.baseLabel = baseLabel;
+	button.textContent = button.classList.contains('topbtn-highlight') ? `[ ${baseLabel} ]` : baseLabel;
+}
+
 export function applySpeedDialTranslations(){
 	const button = speedDialUi.button || qs('#speed-dial-btn');
 	const popup = speedDialUi.popup || qs('#speed-dial-popup');
 	const buttonLabel = t('speed_dial_button') || 'Menu';
 	if(button){
-		button.textContent = buttonLabel;
+		applyTranslatedButtonLabel(button, buttonLabel);
 		button.setAttribute('aria-label', buttonLabel);
-		button.dataset.baseLabel = buttonLabel;
 	}
 	const titleEl = popup ? popup.querySelector('#speed-dial-title') : null;
 	if(titleEl){
@@ -108,13 +115,13 @@ export function applySpeedDialTranslations(){
 	const friendsBtn = speedDialUi.navFriendsBtn || (popup ? popup.querySelector('#speed-dial-friends') : null);
 	if(friendsBtn){
 		const friendsLabel = t('friends') || 'Friends';
-		friendsBtn.textContent = friendsLabel;
+		applyTranslatedButtonLabel(friendsBtn, friendsLabel);
 		friendsBtn.setAttribute('aria-label', friendsLabel);
 	}
 	const settingsBtn = speedDialUi.navSettingsBtn || (popup ? popup.querySelector('#speed-dial-settings') : null);
 	if(settingsBtn){
 		const settingsLabel = t('settings') || 'Settings';
-		settingsBtn.textContent = settingsLabel;
+		applyTranslatedButtonLabel(settingsBtn, settingsLabel);
 		settingsBtn.setAttribute('aria-label', settingsLabel);
 	}
 }

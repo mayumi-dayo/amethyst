@@ -72,6 +72,7 @@ import {
   disableNotificationDaemonSubscription,
   getNotificationSoundVolume,
   playNotificationSound,
+  requestBrowserNotificationPermissionOnLogin,
   renderUnreadIndicator,
   setBrowserNotifyEnabled,
   setNotificationSoundName,
@@ -997,7 +998,8 @@ async function init(){
     getClientTimezonePayload,
     renderRoute,
     refreshFriendInviteIndicator,
-    hydrateRecentMessagesFromCache
+    hydrateRecentMessagesFromCache,
+    requestBrowserNotificationPermissionOnLogin
   });
   // apply persisted theme early
   applyTheme(getTheme());
