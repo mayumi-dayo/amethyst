@@ -304,6 +304,11 @@ function syncMobileViewportMetrics(){
   }
 }
 
+function isIOSDevice(){
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua);
+}
+
 function ensureMobileViewportSync(){
   syncMobileViewportMetrics();
   if(mobileViewportSyncBound) return;
@@ -312,12 +317,26 @@ function ensureMobileViewportSync(){
     syncMobileViewportMetrics();
     updateMobileBottomBarVisibility();
   });
+  const handleInputFocus = (ev)=>{
+    if(!isIOSDevice()) return;
+    const inputPanel = document.querySelector('.input-panel');
+    if(ev.target && (ev.target.tagName === 'TEXTAREA' || ev.target.tagName === 'INPUT')){
+      if(inputPanel) inputPanel.classList.add('keyboard-active');
+    }
+    scheduleSync();
+  };
+  const handleInputBlur = (ev)=>{
+    if(!isIOSDevice()) return;
+    const inputPanel = document.querySelector('.input-panel');
+    if(inputPanel) inputPanel.classList.remove('keyboard-active');
+    scheduleSync();
+  };
   window.addEventListener('resize', scheduleSync);
   window.addEventListener('orientationchange', scheduleSync);
   window.visualViewport?.addEventListener('resize', scheduleSync);
   window.visualViewport?.addEventListener('scroll', scheduleSync);
-  document.addEventListener('focusin', scheduleSync);
-  document.addEventListener('focusout', scheduleSync);
+  document.addEventListener('focusin', handleInputFocus);
+  document.addEventListener('focusout', handleInputBlur);
 }
 
 function alwaysShowNavigationBarPrefKey(){ const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon'; return `ui:alwaysShowNavigationBar:${uid}`; }
@@ -373,6 +392,9 @@ function ensureMobileFriendLongPressHandlers(){
 
 function ensureMobileNavigationShell(){
   document.body.classList.add('mobile-app');
+  if(isIOSDevice()){
+    document.body.classList.add('ios-device');
+  }
   const app = document.getElementById('app');
   const topbar = document.getElementById('topbar');
   const main = document.getElementById('main');
