@@ -1666,7 +1666,7 @@ io.on('connection', (socket) => {
     const currentState = typingStates.get(socket.id) || new Map();
     currentState.set(typingKey, { roomId, channel });
     typingStates.set(socket.id, currentState);
-    
+
     // Broadcast only to peers who joined the same room.
     socket.to(roomId).emit('typing:start', {
       uuid: uid,
@@ -1688,7 +1688,7 @@ io.on('connection', (socket) => {
         typingStates.delete(socket.id);
       }
     }
-    
+
     // Broadcast only to peers who joined the same room.
     socket.to(roomId).emit('typing:stop', {
       uuid: uid,
@@ -1875,7 +1875,7 @@ app.get('/api/uuid-exists/:uuid', (req,res)=>{
     return res.status(500).json({ error: 'failed' });
   }
 });
-//after user registration, init user and user settings 
+//after user registration, init user and user settings
 app.post('/api/register', (req,res)=>{
   const { name, uuid, password, lang } = req.body;
   if(!/^[-_A-Za-z0-9]+$/.test(uuid)) return res.status(400).json({ error: 'invalid uuid chars' });
@@ -2466,7 +2466,7 @@ app.post('/api/settings', authMiddleware, (req,res)=>{
     }
     if(name!==undefined && typeof name === 'string' && name.trim()) user.name = name.trim();
     // expanded theme support (add new themes here as they are introduced)
-  const allowedThemes = ['light','dark','forest','pico','lavender','cheeto','tropical','deep-ocean','crimson','haxx0r','lesbian','mlm'];
+  const allowedThemes = ['light','dark','forest','pico','lavender','cheeto','tropical','deep-ocean','crimson','haxx0r','lesbian','mlm','sakura'];
     if(theme!==undefined && allowedThemes.includes(theme)) user.theme = theme;
     // persist UI preferences (members panel) if provided
     if(typeof membersPanelExpanded !== 'undefined') user.membersPanelExpanded = !!membersPanelExpanded;

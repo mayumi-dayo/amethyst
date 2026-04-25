@@ -272,3 +272,72 @@
 :root[data-theme="cheeto"] .panel{box-shadow:0 2px 6px rgba(255, 113, 24, 0.4)}
 :root[data-theme="cheeto"] #blogs-list{border-color:var(--border);background:#2a1200}
 :root[data-theme="cheeto"] .channels-list .channel.active{background:var(--bg-active)}
+
+:root[data-theme="sakura"] {
+    --bg: #ffc2c9;
+    --panel: #ffc7cf;
+    --border: #e8a5af;
+    --text: #4a2c3e;
+    --muted: #d4a5b4;
+    --surface: #ffbdc5;
+    --surface2: #ffcfd5;
+    --link: #d77a9a;
+    --bg-active: #d77a9a;
+}
+:root[data-theme="sakura"] #topbar {background: linear-gradient(#ffc9cf,#ffd5da);}
+:root[data-theme="sakura"] .chat-history {background: #ffd5da;
+    border-color: #e8a5b8;
+}
+:root[data-theme="sakura"] .message {
+    background: #ffd5da;
+    border-color: #e8a5b8;
+}
+:root[data-theme="sakura"] .message-group {
+    background: #ffd5da;
+    border-color: #e8a5b8;
+}
+:root[data-theme="sakura"] .message .msg-time {
+    color: #d4a5b4;
+}
+:root[data-theme="sakura"] .message-attach img {
+    border-color: #e8a5b8;
+}
+:root[data-theme="sakura"] .message-attach video {
+    border-color: #e8a5b8;
+    background: #ffd5da;
+}
+:root[data-theme="sakura"] .chat-input-row {
+    background: #ffd5da;
+    border-top-color: #e8a5b8;
+}
+:root[data-theme="sakura"] textarea,
+#main[data-theme="sakura"] input {
+    background: #ffd5da;
+    color: #4a2c3e;
+    border-color: #e8a5b8;
+}
+:root[data-theme="sakura"] .rooms-list .room:hover {
+    background: rgba(215, 122, 154, 0.08);
+}
+:root[data-theme="sakura"] .topbtn {
+    background: #ffd5da;
+    border-color: #e8a5b8;
+    color: #4a2c3e;
+}
+:root[data-theme="sakura"] .topbtn.active {
+    background: #ffd5da;
+}
+:root[data-theme="sakura"] .channels-list .channel.unread {
+    font-weight: 900;
+}
+:root[data-theme="sakura"] .channels-list .channel.active {
+    background: var(--bg-active);
+    color: #ffffff;
+}
+:root[data-theme="sakura"] .panel {
+    box-shadow: 0 2px 6px rgba(215, 122, 154, 0.2);
+}
+:root[data-theme="sakura"] #blogs-list {
+    border-color: var(--border);
+    background: #ffd5da;
+}
