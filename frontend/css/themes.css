@@ -277,7 +277,7 @@
     --bg: #ffc2c9;
     --panel: #ffc7cf;
     --border: #e8a5af;
-    --text: #4a2c3e;
+    --text: #846066;
     --muted: #d4a5b4;
     --surface: #ffbdc5;
     --surface2: #ffcfd5;
@@ -317,12 +317,12 @@
     border-color: #e8a5b8;
 }
 :root[data-theme="sakura"] .rooms-list .room:hover {
-    background: rgba(215, 122, 154, 0.08);
+    background: rgba(215, 134, 162, 0.08);
 }
 :root[data-theme="sakura"] .topbtn {
     background: #ffd5da;
     border-color: #e8a5b8;
-    color: #4a2c3e;
+    color: #846066;
 }
 :root[data-theme="sakura"] .topbtn.active {
     background: #ffd5da;
