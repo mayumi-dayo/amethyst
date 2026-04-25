@@ -35,7 +35,7 @@ body.mobile-app .mobile-panel-pane .panel{margin:500}
 body.mobile-app .mobile-panel-pane .right-panel{gap:0px}
 body.mobile-app .mobile-panel-pane .room-view,body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel{display:flex;flex-direction:column;min-height:0}
 body.mobile-app .chat-history,body.mobile-app .blog-comments-history{flex:1 1 auto;min-height:0;overflow:auto}
-body.mobile-app.ios-device .input-panel,body.mobile-app.ios-device .blog-comments-input{flex:0 0 auto;position:static;bottom:auto;z-index:auto;min-width:0;width:100%;padding-bottom:env(safe-area-inset-bottom,0px)}body.mobile-app.ios-device .input-panel.keyboard-active,body.mobile-app.ios-device .blog-comments-input.keyboard-active{padding-bottom:0}body.mobile-app:not(.ios-device) .input-panel,body.mobile-app:not(.ios-device) .blog-comments-input{flex:0 0 auto;position:static;bottom:auto;z-index:auto;min-width:0;width:100%}
+body.mobile-app .input-panel,body.mobile-app .blog-comments-input{flex:0 0 auto;position:static;bottom:auto;z-index:auto;min-width:0;width:100%}
 body.mobile-app .chat-input-row{width:100%;min-width:0;display:flex;align-items:flex-end}
 body.mobile-app .chat-input-row textarea{min-width:0;width:auto}
 body.mobile-app .image-link-preview-item{max-height:40vh}
