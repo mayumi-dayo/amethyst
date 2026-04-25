@@ -1875,7 +1875,7 @@ app.get('/api/uuid-exists/:uuid', (req,res)=>{
     return res.status(500).json({ error: 'failed' });
   }
 });
-
+//after user registration, init user and user settings 
 app.post('/api/register', (req,res)=>{
   const { name, uuid, password, lang } = req.body;
   if(!/^[-_A-Za-z0-9]+$/.test(uuid)) return res.status(400).json({ error: 'invalid uuid chars' });
@@ -1892,7 +1892,7 @@ app.post('/api/register', (req,res)=>{
     lang: lang || 'en',
     lastCountry:null,
     lastTimezone: null,
-    theme: 'light',
+    theme: 'lavender',
     showFriendProfileInDirectMessages: false,
     customFontUrl: '',
     customFontName: '',
