@@ -4,8 +4,6 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6eefe",
-  "theme_color": "#8a5fbf",
   "description": "Internet Messenger and Microblogging",
   "icons": [
     {
