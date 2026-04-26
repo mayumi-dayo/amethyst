@@ -276,34 +276,34 @@
 :root[data-theme="sakura"] {
     --bg: #ffc2c9;
     --panel: #ffc7cf;
-    --border: #e8a5af;
-    --text: #846066;
-    --muted: #d4a5b4;
+    --border: #ff93a3;
+    --text: #7e595f;
+    --muted: #c37c86;
     --surface: #ffbdc5;
     --surface2: #ffcfd5;
-    --link: #d77a9a;
-    --bg-active: #d77a9a;
+    --link: #fd7f94;
+    --bg-active: #ff869e;
 }
-:root[data-theme="sakura"] #topbar {background: linear-gradient(#ffc9cf,#ffd5da);}
-:root[data-theme="sakura"] .chat-history {background: #ffd5da;
+:root[data-theme="sakura"] #topbar {background: linear-gradient(#ffc2c9,#ffd5da);}
+:root[data-theme="sakura"] .chat-history {background: #ffd0d5;
     border-color: #e8a5b8;
 }
 :root[data-theme="sakura"] .message {
     background: #ffd5da;
-    border-color: #e8a5b8;
+    border-color: #ff93a3;
 }
 :root[data-theme="sakura"] .message-group {
     background: #ffd5da;
-    border-color: #e8a5b8;
+    border-color: #ff93a3;
 }
 :root[data-theme="sakura"] .message .msg-time {
-    color: #d4a5b4;
+    color: #f38999;
 }
 :root[data-theme="sakura"] .message-attach img {
     border-color: #e8a5b8;
 }
 :root[data-theme="sakura"] .message-attach video {
-    border-color: #e8a5b8;
+    border-color: #ff93a3;
     background: #ffd5da;
 }
 :root[data-theme="sakura"] .chat-input-row {
@@ -314,18 +314,18 @@
 #main[data-theme="sakura"] input {
     background: #ffd5da;
     color: #4a2c3e;
-    border-color: #e8a5b8;
+    border-color: #ff93a3;
 }
 :root[data-theme="sakura"] .rooms-list .room:hover {
     background: rgba(215, 134, 162, 0.08);
 }
 :root[data-theme="sakura"] .topbtn {
     background: #ffd5da;
-    border-color: #e8a5b8;
+    border-color: #ff93a3;
     color: #846066;
 }
 :root[data-theme="sakura"] .topbtn.active {
-    background: #ffd5da;
+    background: #e3b9be;
 }
 :root[data-theme="sakura"] .channels-list .channel.unread {
     font-weight: 900;
