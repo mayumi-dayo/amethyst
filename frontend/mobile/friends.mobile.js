@@ -9,6 +9,14 @@ export async function renderFriendsPage(el){
   const fr = await api('/friends','GET');
   updateFriendInviteIndicatorFromData(fr);
   const friends = fr.friends || [];
+  const outgoingRequestTargets = new Set((Array.isArray(fr.outgoing) ? fr.outgoing : []).map(entry=>typeof entry?.to === 'string' ? entry.to.trim() : '').filter(Boolean));
+  const getSendRequestState = (targetUuid='')=>{
+    const normalizedUuid = String(targetUuid || '').trim();
+    if(normalizedUuid && outgoingRequestTargets.has(normalizedUuid)){
+      return { disabled: true, label: t('request_sent') || 'Request sent', className: 'btn btn-muted' };
+    }
+    return { disabled: false, label: t('send_request') || 'Send Friend Request', className: 'btn' };
+  };
   const renderFriendCardMarkup = ({ uuid, user=null, actionButtons='' }={})=>{
     const resolvedUuid = user?.uuid || uuid || '';
     if(!resolvedUuid) return '';
@@ -112,13 +120,28 @@ export async function renderFriendsPage(el){
     hydrateFriendCard(fe, uuid);
   });
   const sendBtn = shared.qs('#send-freq');
+  const syncSendRequestButton = ()=>{
+    if(!sendBtn) return;
+    const inputEl = shared.qs('#friend-uuid');
+    const buttonState = getSendRequestState(inputEl ? inputEl.value.trim() : '');
+    sendBtn.textContent = buttonState.label;
+    sendBtn.disabled = buttonState.disabled;
+    sendBtn.className = buttonState.className;
+  };
   if(sendBtn){
     sendBtn.addEventListener('click', async ()=>{
       const inputEl = shared.qs('#friend-uuid');
       const to = inputEl ? inputEl.value.trim() : '';
       if(!to){ alert(t('uuid') || 'UUID required'); return; }
+      const buttonState = getSendRequestState(to);
+      if(buttonState.disabled){
+        syncSendRequestButton();
+        return;
+      }
       try{
         await api('/friends/request','POST',{ to });
+        outgoingRequestTargets.add(to);
+        syncSendRequestButton();
         await refreshFriendInviteIndicator();
         renderRoute();
       }catch(e){ alert(e?.error || 'failed'); }
@@ -170,6 +193,7 @@ export async function renderFriendsPage(el){
     }
   };
   friendInput?.addEventListener('input', ()=>{
+    syncSendRequestButton();
     if(!friendPreviewList || !friendPreviewWrapper) return;
     clearTimeout(friendPreviewTimer);
     const query = friendInput.value.trim();
@@ -184,6 +208,7 @@ export async function renderFriendsPage(el){
   });
   hideFriendPreview();
   displayFriendError('');
+  syncSendRequestButton();
   qsa('.ar').forEach(b=>b.addEventListener('click', async (ev)=>{
     ev.preventDefault();
     ev.stopPropagation();

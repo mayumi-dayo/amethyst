@@ -6,6 +6,7 @@ let gesturesBound = false;
 let touchStartX = 0;
 let touchStartY = 0;
 let touchActive = false;
+let touchStartTarget = null;
 let profilePullDismissEligible = false;
 
 function isRoomsRouteActive(){
@@ -137,12 +138,18 @@ function handleSettingsSwipe(direction){
 	return clickElement(document.getElementById('mobile-settings-back'));
 }
 
-function handleBlogsSwipe(direction){
+function handleBlogsSwipe(direction, target){
 	if(!isBlogsRouteActive()) return false;
-	if(direction !== 'right') return false;
 	const root = getBlogsRoot();
 	if(!root) return false;
 	const view = root.dataset.mobileView || 'list';
+	if(view === 'list' && direction === 'left'){
+		if(!(target instanceof Element)) return false;
+		const entry = target.closest('.blog-entry[data-blog-id]');
+		if(!entry) return false;
+		return clickElement(entry.querySelector('.blog-comments-open-btn'));
+	}
+	if(direction !== 'right') return false;
 	if(view !== 'comments') return false;
 	return clickElement(document.getElementById('blog-comments-back'));
 }
@@ -182,6 +189,7 @@ function onTouchStart(ev){
 	const touch = ev.touches[0];
 	touchStartX = touch.clientX;
 	touchStartY = touch.clientY;
+	touchStartTarget = ev.target instanceof Element ? ev.target : null;
 	profilePullDismissEligible = canDismissProfileByPull(ev.target);
 	touchActive = true;
 }
@@ -190,10 +198,13 @@ function onTouchEnd(ev){
 	if(!touchActive) return;
 	if(shouldIgnorePanelSwipe(ev.target)){
 		touchActive = false;
+		touchStartTarget = null;
 		profilePullDismissEligible = false;
 		return;
 	}
 	touchActive = false;
+	const swipeTarget = touchStartTarget;
+	touchStartTarget = null;
 	const touch = ev.changedTouches && ev.changedTouches[0];
 	if(!touch) return;
 	const dx = touch.clientX - touchStartX;
@@ -211,7 +222,7 @@ function onTouchEnd(ev){
 	const handled = handleRoomsSwipe(direction)
 		|| handleSettingsSwipe(direction)
 		|| handleMessagesSwipe(direction)
-		|| handleBlogsSwipe(direction);
+		|| handleBlogsSwipe(direction, swipeTarget);
 	if(handled){
 		ev.preventDefault();
 	}
@@ -219,6 +230,7 @@ function onTouchEnd(ev){
 
 function onTouchCancel(){
 	touchActive = false;
+	touchStartTarget = null;
 	profilePullDismissEligible = false;
 }
 

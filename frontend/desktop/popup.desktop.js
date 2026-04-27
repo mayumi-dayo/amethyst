@@ -7,6 +7,7 @@ import {
 let activeMessageEditModal = null;
 let activeMessageDeleteModal = null;
 let activeFriendActionModal = null;
+let activeBlogActionModal = null;
 let activeProfileModal = null;
 let activeProfileModalWindow = null;
 let activeProfileModalToken = 0;
@@ -65,6 +66,16 @@ export function closeFriendActionModal(){
 		}
 		activeFriendActionModal.remove();
 		activeFriendActionModal = null;
+	}
+}
+
+export function closeBlogActionModal(){
+	if(activeBlogActionModal){
+		if(typeof activeBlogActionModal._escHandler === 'function'){
+			document.removeEventListener('keydown', activeBlogActionModal._escHandler);
+		}
+		activeBlogActionModal.remove();
+		activeBlogActionModal = null;
 	}
 }
 
@@ -364,6 +375,78 @@ export function openFriendActionModal(friendUuid){
 				btn.disabled = false;
 				alert(e?.error || 'failed');
 			}
+		}
+	});
+	setTimeout(()=>{ try{ actions.querySelector('[data-action]')?.focus(); }catch(e){} }, 0);
+}
+
+export function openBlogActionModal(blogId, options={}){
+	const { t, state } = shared();
+	const normalizedBlogId = String(blogId || '').trim();
+	if(!normalizedBlogId) return;
+	closeMessageEditModal();
+	closeMessageDeleteModal();
+	closeFriendActionModal();
+	closeBlogActionModal();
+	const blog = Array.isArray(state.blogs) ? state.blogs.find(entry=>entry.id === normalizedBlogId) : null;
+	if(!blog) return;
+	const backdrop = document.createElement('div');
+	backdrop.className = 'message-edit-backdrop';
+	backdrop.dataset.blogId = normalizedBlogId;
+	const modal = document.createElement('div');
+	modal.className = 'message-edit-modal message-delete-modal message-action-modal window';
+	const title = document.createElement('h3');
+	title.textContent = t('blog_actions') || 'Blog actions';
+	const preview = document.createElement('div');
+	preview.className = 'message-delete-preview';
+	preview.textContent = blog.title || normalizedBlogId;
+	const actions = document.createElement('div');
+	actions.className = 'message-action-list';
+	const addActionButton = (label, action, className='btn room-settings-nav-btn message-action-list-btn')=>{
+		const btn = document.createElement('button');
+		btn.type = 'button';
+		btn.className = className;
+		btn.dataset.action = action;
+		btn.textContent = label;
+		actions.appendChild(btn);
+		return btn;
+	};
+	const isPinned = !!options.isPinned;
+	addActionButton(isPinned ? (t('unpin_blog') || 'Unpin blog') : (t('pin_blog') || 'Pin blog'), 'pin');
+	if(state.user && state.user.uuid === blog.author){
+		addActionButton(t('delete_blog_action') || 'Delete blog', 'delete', 'btn btn-danger room-settings-nav-btn message-action-list-btn');
+	}
+	modal.appendChild(title);
+	modal.appendChild(preview);
+	modal.appendChild(actions);
+	backdrop.appendChild(modal);
+	document.body.appendChild(backdrop);
+	activeBlogActionModal = backdrop;
+	const close = ()=>{ if(activeBlogActionModal === backdrop) closeBlogActionModal(); };
+	const escHandler = (ev)=>{
+		if(ev.key === 'Escape'){
+			ev.preventDefault();
+			close();
+		}
+	};
+	backdrop._escHandler = escHandler;
+	document.addEventListener('keydown', escHandler);
+	backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
+	actions.addEventListener('click', async (ev)=>{
+		const btn = ev.target.closest('[data-action]');
+		if(!btn) return;
+		ev.preventDefault();
+		ev.stopPropagation();
+		if(btn.disabled) return;
+		const action = btn.dataset.action;
+		if(action === 'pin'){
+			close();
+			if(typeof options.onPinToggle === 'function') await options.onPinToggle(normalizedBlogId);
+			return;
+		}
+		if(action === 'delete'){
+			close();
+			if(typeof options.onDelete === 'function') await options.onDelete(normalizedBlogId);
 		}
 	});
 	setTimeout(()=>{ try{ actions.querySelector('[data-action]')?.focus(); }catch(e){} }, 0);

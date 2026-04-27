@@ -1,5 +1,24 @@
 import { getDesktopShared } from '/desktop/shared.desktop.js';
 
+const THEME_OPTIONS = [
+  ['light', 'theme_option_light', 'Diorite'],
+  ['dark', 'theme_option_dark', 'Anthracite'],
+  ['lavender', 'theme_option_lavender', 'Amethyst'],
+  ['cheeto', 'theme_option_cheeto', 'Topaz'],
+  ['tropical', 'theme_option_tropical', 'Indicolite'],
+  ['crimson', 'theme_option_crimson', 'Cinnabar'],
+  ['forest', 'theme_option_forest', 'Forest'],
+  ['sakura', 'theme_option_sakura', 'Sakura'],
+  ['pico', 'theme_option_pico', 'Cruelty'],
+  ['haxx0r', 'theme_option_haxx0r', 'Haxx0r'],
+  ['lesbian', 'theme_option_lesbian', 'Sunset'],
+  ['mlm', 'theme_option_mlm', 'Pacific Northwest']
+];
+
+function renderThemeOptions(t, escapeHtml){
+  return THEME_OPTIONS.map(([value, labelKey, fallback])=>`<option value="${value}">${escapeHtml(t(labelKey) || fallback)}</option>`).join('');
+}
+
 export async function renderSettingsPage(el){
   const {
     state,
@@ -48,10 +67,12 @@ export async function renderSettingsPage(el){
   const customFontUrlValue = escapeHtml(me.customFontUrl || '');
   const customFontNameValue = escapeHtml(me.customFontName || '');
   const customFontButtonLabel = escapeHtml((me.customFontUrl ? t('reset_font_to_default') : t('use_custom_font')) || (me.customFontUrl ? 'Reset font to default' : 'Use custom font'));
+  const themeLabel = escapeHtml(t('theme_label') || 'Theme');
+  const themeOptions = renderThemeOptions(t, escapeHtml);
   const customPanel = `
     <div id="panel-customisation" class="window room-settings-panel">
       <h3>${escapeHtml(t('customisation_panel') || 'Customisation')}</h3>
-  <div style="margin-top:6px">Theme: <select id="theme" class="amethyst-input"><option value="light">Diorite</option><option value="dark">Anthracite</option><option value="lavender">Amethyst</option><option value="cheeto">Topaz</option><option value="tropical">Indicolite</option><option value="crimson">Cinnabar</option><option value="forest">Forest</option><option value="sakura">Sakura</option><option value="pico">Cruelty</option><option value="haxx0r">Haxx0r</option><option value="lesbian">Sunset</option">Sunset</option><option value="mlm">Pacific Northwest</option></select></div>
+  <div style="margin-top:6px">${themeLabel}: <select id="theme" class="amethyst-input">${themeOptions}</select></div>
   <div style="margin-top:6px">${t('language')}: <span class="lang-row"><select id="lang" class="amethyst-input"><option value="en">🇨🇦 English</option><option value="ja">🇯🇵 日本語</option><option value="zh">🇨🇳 简体中文</option><option value="tl">🇵🇭 Tagalog</option></select></span></div>
       <div style="margin-top:8px;display:flex;align-items:center;gap:10px">
         <img id="settings-profile-thumb" src="${me.profile?.photo||'/import/defaultProfile.jpg'}" alt="profile" style="width:72px;height:72px;object-fit:cover;border:1px solid #ccc;display:inline-block"/>

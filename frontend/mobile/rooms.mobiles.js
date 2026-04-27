@@ -489,7 +489,7 @@ export async function renderRoomsPage(el){
                 return `<div class="room${state.activeRoomId===room.id ? ' active' : ''}" data-id="${room.id}" title="${title}" aria-label="${title}"><img class="avatar" src="/import/defaultProfile.jpg"/>${cnt>0?`<span class="room-unread">${cnt}</span>`:''}</div>`;
               }).join('') : `<div class="rooms-empty">${escapeHtml(t('rooms_empty') || 'No rooms yet')}</div>`}
             </div>
-            <div style="margin-top:auto"><button id="create-room" class="btn">${t('create_room')}</button></div>
+            <div class="create-room-wrap"><button id="create-room" class="btn">${t('create_room')}</button></div>
           </div>
           <div class="side-panel channels-side">
             <div class="panel banner-panel" style="margin-bottom:8px;padding:0;overflow:hidden">

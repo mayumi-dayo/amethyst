@@ -135,6 +135,9 @@ export function initSpeedDial(){
 	speedDialUi.voiceSection = popup.querySelector('#speed-dial-voice-section');
 	speedDialUi.navFriendsBtn = popup.querySelector('#speed-dial-friends');
 	speedDialUi.navSettingsBtn = popup.querySelector('#speed-dial-settings');
+	popup.querySelector('.speed-dial-nav-row')?.remove();
+	speedDialUi.navFriendsBtn = null;
+	speedDialUi.navSettingsBtn = null;
 	applySpeedDialTranslations();
 	const dndField = popup.querySelector('#speed-dial-dnd-field');
 	const state = getState();
@@ -147,8 +150,6 @@ export function initSpeedDial(){
 	speedDialUi.voiceMuteBtn?.addEventListener('click', handleSpeedDialVoiceMute);
 	speedDialUi.voiceInputBtn?.addEventListener('click', ()=> showSpeedDialDevicePicker());
 	speedDialUi.deviceBackBtn?.addEventListener('click', ()=> hideSpeedDialDevicePicker());
-	speedDialUi.navFriendsBtn?.addEventListener('click', ()=> handleSpeedDialNavigation('#friends'));
-	speedDialUi.navSettingsBtn?.addEventListener('click', ()=> handleSpeedDialNavigation('#settings'));
 	button.addEventListener('click', toggleSpeedDialPopup);
 	popup.addEventListener('click', ev=>ev.stopPropagation());
 	popup.addEventListener('keydown', ev=>{ if(ev.key === 'Escape'){ ev.preventDefault(); closeSpeedDial(true); } });

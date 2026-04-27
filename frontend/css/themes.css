@@ -285,59 +285,19 @@
     --bg-active: #ff869e;
 }
 :root[data-theme="sakura"] #topbar {background: linear-gradient(#ffc2c9,#ffd5da);}
-:root[data-theme="sakura"] .chat-history {background: #ffd0d5;
-    border-color: #e8a5b8;
-}
-:root[data-theme="sakura"] .message {
-    background: #ffd5da;
-    border-color: #ff93a3;
-}
-:root[data-theme="sakura"] .message-group {
-    background: #ffd5da;
-    border-color: #ff93a3;
-}
-:root[data-theme="sakura"] .message .msg-time {
-    color: #f38999;
-}
-:root[data-theme="sakura"] .message-attach img {
-    border-color: #e8a5b8;
-}
-:root[data-theme="sakura"] .message-attach video {
-    border-color: #ff93a3;
-    background: #ffd5da;
-}
-:root[data-theme="sakura"] .chat-input-row {
-    background: #ffd5da;
-    border-top-color: #e8a5b8;
-}
+:root[data-theme="sakura"] .chat-history {background: #ffd0d5;border-color: #e8a5b8;}
+:root[data-theme="sakura"] .message {background: #ffd5da;border-color: #ff93a3;}
+:root[data-theme="sakura"] .message-group {background: #ffd5da;border-color: #ff93a3;}
+:root[data-theme="sakura"] .message .msg-time {color: #f38999;}
+:root[data-theme="sakura"] .message-attach img {border-color: #e8a5b8;}
+:root[data-theme="sakura"] .message-attach video {border-color: #ff93a3;background: #ffd5da;}
+:root[data-theme="sakura"] .chat-input-row {background: #ffd5da;border-top-color: #e8a5b8;}
 :root[data-theme="sakura"] textarea,
-#main[data-theme="sakura"] input {
-    background: #ffd5da;
-    color: #4a2c3e;
-    border-color: #ff93a3;
-}
-:root[data-theme="sakura"] .rooms-list .room:hover {
-    background: rgba(215, 134, 162, 0.08);
-}
-:root[data-theme="sakura"] .topbtn {
-    background: #ffd5da;
-    border-color: #ff93a3;
-    color: #846066;
-}
-:root[data-theme="sakura"] .topbtn.active {
-    background: #e3b9be;
-}
-:root[data-theme="sakura"] .channels-list .channel.unread {
-    font-weight: 900;
-}
-:root[data-theme="sakura"] .channels-list .channel.active {
-    background: var(--bg-active);
-    color: #ffffff;
-}
-:root[data-theme="sakura"] .panel {
-    box-shadow: 0 2px 6px rgba(215, 122, 154, 0.2);
-}
-:root[data-theme="sakura"] #blogs-list {
-    border-color: var(--border);
-    background: #ffd5da;
-}
+#main[data-theme="sakura"] input {background: #ffd5da;color: #7e595f;border-color: #ff93a3;}
+:root[data-theme="sakura"] .rooms-list .room:hover {background: rgba(215, 134, 162, 0.08);}
+:root[data-theme="sakura"] .topbtn {background: #ffd5da;border-color: #ff93a3;color: #846066;}
+:root[data-theme="sakura"] .topbtn.active {background: #e3b9be;}
+:root[data-theme="sakura"] .channels-list .channel.unread {font-weight: 900;}
+:root[data-theme="sakura"] .channels-list .channel.active {background: var(--bg-active);color: #ffffff;}
+:root[data-theme="sakura"] .panel {box-shadow: 0 2px 6px rgba(215, 122, 154, 0.2);}
+:root[data-theme="sakura"] #blogs-list {border-color: var(--border);background: #ffd5da;}

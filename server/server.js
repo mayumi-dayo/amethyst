@@ -1899,7 +1899,8 @@ app.post('/api/register', (req,res)=>{
     notifySoundGlobal: true,
     notifySoundVolume: 1,
     notifyBrowserGlobal: false,
-    notifyBlogs: true
+    notifyBlogs: true,
+    pinnedBlogs: []
   };
   db.users.push(user);
   writeDB(db);
@@ -2390,8 +2391,18 @@ app.post('/api/upload', authMiddleware, (req, res)=>{
 
 // Friends
 app.post('/api/friends/request', authMiddleware, (req,res)=>{
-  const { to } = req.body;
+  const to = typeof req.body?.to === 'string' ? req.body.to.trim() : '';
+  if(!to) return res.status(400).json({ error:'missing uuid' });
+  if(to === req.userId) return res.status(400).json({ error:'cannot friend yourself' });
   const db = readDB();
+  const fromUser = db.users.find(u=>u.uuid===req.userId);
+  if(!fromUser) return res.status(404).json({ error:'user not found' });
+  const toUser = db.users.find(u=>u.uuid===to);
+  if(!toUser) return res.status(404).json({ error:'not found' });
+  fromUser.friends = Array.isArray(fromUser.friends) ? fromUser.friends : [];
+  if(fromUser.friends.includes(to)) return res.status(409).json({ error:'already friends' });
+  const existingRequest = (db.friendRequests || []).find(f=>f.from===req.userId && f.to===to);
+  if(existingRequest) return res.status(409).json({ error:'request already sent' });
   db.friendRequests.push({ id: uuidv4(), from: req.userId, to, ts: Date.now() });
   writeDB(db);
   if(to){ emitFriendRequestNotification(db, req.userId, to); }
@@ -2403,8 +2414,9 @@ app.get('/api/friends', authMiddleware, (req,res)=>{
   const user = db.users.find(u=>u.uuid===req.userId);
   user.friends = user.friends || [];
   const incoming = db.friendRequests.filter(f=>f.to===req.userId);
+  const outgoing = db.friendRequests.filter(f=>f.from===req.userId);
   const invites = db.roomInvites.filter(i=>i.to===req.userId);
-  res.json({ uuid: user.uuid, friends: user.friends, incoming, invites });
+  res.json({ uuid: user.uuid, friends: user.friends, incoming, outgoing, invites });
 });
 
 app.post('/api/friends.respond', authMiddleware, (req,res)=>{
@@ -2443,7 +2455,7 @@ app.post('/api/friends/unfriend', authMiddleware, (req,res)=>{
 // Settings update
 app.post('/api/settings', authMiddleware, (req,res)=>{
   try{
-  const { status, lang, profile, autoscroll, name, theme, membersPanelExpanded, showFriendProfileInDirectMessages, alwaysShowNavigationBar, notifySoundGlobal, notifySoundVolume, notifySoundCustomUrl, notifySoundCustomName, customFontUrl, customFontName, browserNotify, notifyBlogs } = req.body;
+  const { status, lang, profile, autoscroll, name, theme, membersPanelExpanded, showFriendProfileInDirectMessages, alwaysShowNavigationBar, notifySoundGlobal, notifySoundVolume, notifySoundCustomUrl, notifySoundCustomName, customFontUrl, customFontName, browserNotify, notifyBlogs, pinnedBlogs } = req.body;
     const db = readDB();
     const user = db.users.find(u=>u.uuid===req.userId);
     if(!user) return res.status(404).json({ error: 'user not found' });
@@ -2494,6 +2506,11 @@ app.post('/api/settings', authMiddleware, (req,res)=>{
     }
     if(typeof browserNotify !== 'undefined') user.notifyBrowserGlobal = !!browserNotify;
     if(typeof notifyBlogs !== 'undefined') user.notifyBlogs = !!notifyBlogs;
+    if(typeof pinnedBlogs !== 'undefined'){
+      user.pinnedBlogs = Array.isArray(pinnedBlogs)
+        ? Array.from(new Set(pinnedBlogs.map(value=>typeof value === 'string' ? value.trim() : '').filter(Boolean))).slice(0, 500)
+        : [];
+    }
   // DND flag support
   if(typeof req.body.dnd !== 'undefined') user.dnd = !!req.body.dnd;
   writeDB(db);

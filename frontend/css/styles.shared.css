@@ -206,6 +206,9 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .rooms-list .room{display:flex;align-items:center;justify-content:center;padding:6px 0;border:0;margin-bottom:6px;position:relative;cursor:grab;transition:transform 0.12s ease}
 .rooms-list .room:active{cursor:grabbing;}
 .rooms-list .room.dragging{opacity:0.5;}
+.rooms-side .create-room-wrap{margin-top:auto;margin-bottom:5px;display:flex;justify-content:center}
+.rooms-side #create-room{width:48px;height:48px;min-width:48px;aspect-ratio:1/1;padding:0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.1;white-space:normal;word-break:break-word;overflow:hidden}
+.rooms-side #create-room br{display:block}
 .rooms-list .friend{display:flex;align-items:center;padding:6px;gap:8px;border:1px solid var(--border);margin-bottom:6px;cursor:pointer;background:var(--surface2);transition:background 0.15s ease, transform 0.15s ease}
 .rooms-list .friend:hover{background:var(--surface);transform:translateX(2px)}
 /* avatar sizing: square and fixed */
@@ -368,6 +371,8 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .blog-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
 .blog-footer-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .blog-footer-right{display:flex;align-items:center;gap:6px}
+.blog-entry-actions{position:relative;display:inline-flex;align-items:center}
+.blog-more-btn{border-width:1px;min-width:16px;min-height:16px;padding:0 3px;font-size:9px;line-height:1;font-weight:700;display:flex;align-items:center;justify-content:center}
 .blog-heart-count{font-weight:600;font-size:14px}
 .blog-heart-btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);padding:4px 10px;font-size:16px;cursor:pointer;line-height:1;border-radius:0;transition:filter .15s ease,background .15s ease,color .15s ease}
 .blog-heart-btn:hover{filter:brightness(1.05)}
@@ -521,8 +526,10 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .blog-new-editor-panel textarea{min-height:clamp(220px,40vh,420px);resize:vertical}
 .blog-new-preview-panel{display:flex;flex-direction:column;overflow:hidden}
 .blog-new-preview-body{flex:1;min-height:0;overflow:auto;padding-top:8px}
-.blog-entry-preview{cursor:default;transform:none;box-shadow:none}
-.blog-entry-preview:hover{transform:none;box-shadow:none}
+.blog-entry-preview,
+.blog-entry-preview:hover,
+.blog-entry-preview:focus-visible,
+.blog-entry-preview *{cursor:default;transform:none;box-shadow:none;outline:none}
 
 /* Blogs page: make blog entries take full container width */
 #blogs-list .window { display:block; width:100%; box-sizing:border-box; margin-bottom:8px }
@@ -532,10 +539,10 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 
 .blogs-layout{flex:1;min-height:0}
 .blogs-panel{display:flex;flex-direction:column;flex:3;min-height:0}
-.blogs-header{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.blogs-header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin-bottom:8px}
 .blogs-panel #blogs-list{margin-top:0}
-.blogs-header #new-blog{background:#1f9d33;border-color:#0c6d2b;color:#fff;font-size:1.5rem;padding:6px 12px;font-weight:700;}
-.new-blog-clone{visibility:hidden;pointer-events:none;background:#1f9d33;border-color:#0c6d2b;color:#fff;font-size:1.5rem;padding:6px 12px;font-weight:700;}
+.blogs-header #new-blog{justify-self:end;background:#1f9d33;border-color:#0c6d2b;color:#fff;font-size:1.5rem;padding:6px 12px;font-weight:700;}
+.blogs-pinned-toggle{justify-self:start}
 .btn-save{background:#1f9d33;border-color:#0c6d2b;color:#fff;padding:6px 12px;font-weight:700;}
 .btn-save:hover{filter:brightness(1.08);}
 .blogs-header h3{flex:1;text-align:center;font-size:150%;font-weight:700;margin:0;}

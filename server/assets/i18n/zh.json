@@ -20,12 +20,20 @@
   "save": "保存",
   "logout": "退出登录",
   "new": "新建",
+  "request_sent": "已发送请求",
+  "pinned_label": "已置顶",
+  "pinned_blogs": "已置顶博客",
+  "pin_blog": "置顶博客",
+  "unpin_blog": "取消置顶",
+  "delete_blog_action": "删除博客",
+  "blog_actions": "博客选项",
+  "no_pinned_blogs": "还没有置顶的博客",
   "title": "标题",
   "markdown": "Markdown",
   "edit": "编辑",
   "invite": "邀请",
   "send": "发送",
-  "create_room": "创建房间",
+  "create_room": "创建<br>房间",
   "room_name": "房间名",
   "channels": "以逗号分隔的频道（例如：general,memes）",
   "admins": "管理员 UUID，逗号分隔（创建者会被加入）",
@@ -64,7 +72,20 @@
   "room_channels_empty": "暂无频道",
   "room_roles_empty": "暂无角色",
   "room_members_empty": "暂无成员",
+  "theme_label": "主题",
   "theme_personal": "主题（个人）",
+  "theme_option_light": "闪长岩",
+  "theme_option_dark": "无烟煤",
+  "theme_option_lavender": "紫水晶",
+  "theme_option_cheeto": "黄玉",
+  "theme_option_tropical": "电气石",
+  "theme_option_crimson": "辰砂",
+  "theme_option_forest": "森林",
+  "theme_option_sakura": "樱花",
+  "theme_option_pico": "残酷",
+  "theme_option_haxx0r": "Haxx0r",
+  "theme_option_lesbian": "落日",
+  "theme_option_mlm": "太平洋西北",
   "enable_room_background": "启用房间背景",
   "enable_chat_background": "启用聊天背景",
   "play_sample": "测试通知",
@@ -178,7 +199,7 @@
   ,"notification_room_invite_body": "邀请你加入"
   ,"password_too_short": "密码必须至少包含1个字符"
   ,"status_active_label": "在线"
-  ,"status_idle_label": "空闲"
+  ,"status_idle_label": "闲置"
   ,"status_dnd_label": "请勿打扰"
   ,"status_offline_label": "离线"
   ,"blog_notifications_label": "通知我好友的博客帖子"

@@ -124,6 +124,7 @@ import {
   openMessageDeleteModal as popupOpenMessageDeleteModal,
   openUserProfileModal as popupOpenUserProfileModal,
   openFriendActionModal as popupOpenFriendActionModal,
+  openBlogActionModal as popupOpenBlogActionModal,
   isMessageDeleteModalOpenFor as popupIsMessageDeleteModalOpenFor
 } from '/desktop/popup.desktop.js';
 let activeEmojiPicker = null;
@@ -303,6 +304,7 @@ const desktopSharedContext = {
   computePresenceDisplay,
   refreshFriendInviteIndicator,
   openFriendActionModal,
+  openBlogActionModal,
   openUserProfilePopup,
   getMessageRecord,
   formatReplyPreviewSnippet,
@@ -1216,7 +1218,8 @@ function renderMarkdown(md=''){
       codeBlocks.push(`<pre><code>${normalizedCode}</code></pre>`);
       return `\u0000CODEBLOCK${index}\u0000`;
     });
-    // headings (#, ##, ###) at start of line
+    // small text and headings at start of line
+    s = s.replace(/(^|\n)-#\s+(.+?)(?=\n|$)/g, '$1<small class="muted">$2</small>');
     s = s.replace(/(^|\n)###\s+(.+?)(?=\n|$)/g, '$1<h3>$2</h3>');
     s = s.replace(/(^|\n)##\s+(.+?)(?=\n|$)/g, '$1<h2>$2</h2>');
     s = s.replace(/(^|\n)#\s+(.+?)(?=\n|$)/g, '$1<h1>$2</h1>');
@@ -3931,6 +3934,10 @@ function openUserProfilePopup(userUuid, options={}){
 
 function openFriendActionModal(friendUuid){
   popupOpenFriendActionModal(friendUuid);
+}
+
+function openBlogActionModal(blogId, options={}){
+  popupOpenBlogActionModal(blogId, options);
 }
 
 function getActiveRouteName(){

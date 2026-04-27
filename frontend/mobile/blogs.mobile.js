@@ -36,6 +36,80 @@ function getBlogCommentDraftScope(blogId){
   return `blog:comment:${blogId || 'none'}`;
 }
 
+function pinnedBlogStorageKey(userId){
+  return `blog-pins:${userId || 'anon'}`;
+}
+
+function readPinnedBlogIds(shared){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    const raw = localStorage.getItem(pinnedBlogStorageKey(userId));
+    if(!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return new Set(Array.isArray(parsed) ? parsed.filter(value=>typeof value === 'string' && value) : []);
+  }catch(e){
+    return new Set();
+  }
+}
+
+function writePinnedBlogIds(shared, pinnedIds){
+  try{
+    const userId = shared?.state?.user?.uuid || 'anon';
+    localStorage.setItem(pinnedBlogStorageKey(userId), JSON.stringify(Array.from(pinnedIds)));
+  }catch(e){}
+}
+
+function getPinnedBlogIds(shared){
+  if(!(shared?.state?.blogPinnedIds instanceof Set)){
+    shared.state.blogPinnedIds = readPinnedBlogIds(shared);
+  }
+  return shared.state.blogPinnedIds;
+}
+
+async function persistPinnedBlogIds(shared, pinnedIds){
+  const normalizedIds = Array.from(pinnedIds);
+  writePinnedBlogIds(shared, pinnedIds);
+  if(!shared?.state?.user?.uuid) return;
+  const updated = await shared.api('/settings', 'POST', { pinnedBlogs: normalizedIds });
+  if(updated?.user){
+    shared.state.user = updated.user;
+    shared.state.blogPinnedIds = new Set(Array.isArray(updated.user.pinnedBlogs) ? updated.user.pinnedBlogs.filter(value=>typeof value === 'string' && value) : normalizedIds);
+  }
+}
+
+function getFilteredBlogEntries(shared, blogsList){
+  const sourceBlogs = Array.isArray(blogsList) ? blogsList : (shared?.state?.blogs || []);
+  if(!shared?.state?.blogsPinnedMode) return sourceBlogs;
+  const pinnedIds = getPinnedBlogIds(shared);
+  return sourceBlogs.filter(blog=>pinnedIds.has(blog.id));
+}
+
+function normalizeSelectedBlog(shared){
+  const filteredBlogs = getFilteredBlogEntries(shared);
+  if(filteredBlogs.some(blog=>blog.id === shared.state.selectedBlogId)) return;
+  shared.state.selectedBlogId = filteredBlogs[0]?.id || null;
+}
+
+function togglePinnedBlog(shared, blogId){
+  if(!blogId) return false;
+  const pinnedIds = getPinnedBlogIds(shared);
+  if(pinnedIds.has(blogId)){
+    pinnedIds.delete(blogId);
+  }else{
+    pinnedIds.add(blogId);
+  }
+  writePinnedBlogIds(shared, pinnedIds);
+  return pinnedIds.has(blogId);
+}
+
+function getServerPinnedBlogIds(shared){
+  const serverPins = shared?.state?.user?.pinnedBlogs;
+  if(Array.isArray(serverPins)){
+    return new Set(serverPins.filter(value=>typeof value === 'string' && value));
+  }
+  return null;
+}
+
 export function ensureBlogPagingState(){
   const { state, BLOG_PAGE_SIZE } = getMobileShared();
   if(!state.blogPaging || typeof state.blogPaging !== 'object'){
@@ -57,9 +131,10 @@ export function resetBlogPaging(){
 }
 
 export function getVisibleBlogEntries(){
-  const { state, BLOG_PAGE_SIZE } = getMobileShared();
+  const shared = getMobileShared();
+  const { BLOG_PAGE_SIZE } = shared;
   const paging = ensureBlogPagingState();
-  return (state.blogs || []).slice(0, Math.max(BLOG_PAGE_SIZE, paging.listVisibleCount || BLOG_PAGE_SIZE));
+  return getFilteredBlogEntries(shared).slice(0, Math.max(BLOG_PAGE_SIZE, paging.listVisibleCount || BLOG_PAGE_SIZE));
 }
 
 export function getBlogCommentsVisibleCount(blogId){
@@ -103,7 +178,7 @@ export function updateBlogCommentCountState(blogId, count){
 
 export async function renderBlogsPage(el){
   const shared = getMobileShared();
-  const { state, api, t, escapeHtml, escapeHtmlAttr, formatTimestamp, renderMarkdown, attachMiniProfilesBySelector, getUser, qsa, attachBottomLoadMore, ensureBlogPagingState, getVisibleBlogEntries, resetBlogPaging, mobileUiState, qs, setMobileBlogsView, renderRoute, BLOG_PAGE_SIZE } = shared;
+  const { state, api, t, escapeHtml, escapeHtmlAttr, formatTimestamp, renderMarkdown, attachMiniProfilesBySelector, getUser, qsa, attachBottomLoadMore, ensureBlogPagingState, getVisibleBlogEntries, resetBlogPaging, mobileUiState, qs, setMobileBlogsView, renderRoute, BLOG_PAGE_SIZE, openBlogActionModal } = shared;
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
   const r = await api('/blogs','GET');
   const blogs = (r.blogs||[]).slice().sort((a,b)=>{
@@ -121,13 +196,22 @@ export async function renderBlogsPage(el){
   });
   resetBlogPaging();
   state.blogs = blogs;
-  const initialSelected = (state.selectedBlogId && blogs.find(b=>b.id===state.selectedBlogId)) ? state.selectedBlogId : (blogs[0]?.id || null);
+  state.blogPinnedIds = getServerPinnedBlogIds(shared) || readPinnedBlogIds(shared);
+  const filteredBlogs = getFilteredBlogEntries(shared, blogs);
+  const initialSelected = (state.selectedBlogId && filteredBlogs.find(b=>b.id===state.selectedBlogId)) ? state.selectedBlogId : (filteredBlogs[0]?.id || null);
   state.selectedBlogId = initialSelected;
   const selectedBlog = blogs.find(b=>b.id===state.selectedBlogId) || null;
   const commentsTitle = selectedBlog ? escapeHtml(selectedBlog.title) : (t('select_blog') || 'Select a blog');
   const commentsLabel = t('comments') || 'Comments';
+  const pinnedMode = !!state.blogsPinnedMode;
+  const headerLabel = pinnedMode ? (t('pinned_blogs') || 'Pinned blogs') : (t('blogs') || 'Blogs');
+  const pinnedToggleLabel = pinnedMode ? (t('back') || 'Back') : (t('pinned_label') || 'Pinned');
   const renderBlogEntryHtml = (b)=>{
-    const time = escapeHtml(formatTimestamp(b.ts||b.createdAt||b.created_at||b.time));
+    const rawTimestamp = b.ts||b.createdAt||b.created_at||b.time;
+    const dateValue = rawTimestamp ? new Date(rawTimestamp) : null;
+    const time = escapeHtml(dateValue && !Number.isNaN(dateValue.getTime())
+      ? `${dateValue.getFullYear()}/${String(dateValue.getMonth()+1).padStart(2,'0')}/${String(dateValue.getDate()).padStart(2,'0')}`
+      : '');
     const blogId = b.id || '';
     const isSelected = blogId === state.selectedBlogId ? ' selected' : '';
     const heartArr = Array.isArray(b.hearts) ? b.hearts : [];
@@ -137,10 +221,8 @@ export async function renderBlogsPage(el){
     const hasHearted = userUuid ? heartArr.includes(userUuid) : false;
     const heartBtnClass = hasHearted ? 'blog-heart-btn active' : 'blog-heart-btn';
     const heartAria = hasHearted ? 'true' : 'false';
-    const deleteLabel = escapeHtml(t('blog_delete_button') || t('delete') || 'Delete');
-    const deleteBtnHtml = (state.user && state.user.uuid === b.author)
-      ? `<button class="blog-delete-btn btn btn-muted" data-blog-id="${escapeHtmlAttr(blogId)}" type="button">${deleteLabel}</button>`
-      : '<span class="blog-footer-spacer"></span>';
+    const pinnedIds = getPinnedBlogIds(shared);
+    const menuLabel = escapeHtml(t('blog_actions') || 'Blog actions');
     return `
       <div class="window blog-entry${isSelected}" data-blog-id="${escapeHtmlAttr(blogId)}" tabindex="0">
         <div class="blog-header">
@@ -153,8 +235,10 @@ export async function renderBlogsPage(el){
         <div class="blog-body">${renderMarkdown(b.markdown||'')}</div>
         <div class="blog-footer">
           <div class="blog-footer-left">
+            <div class="blog-entry-actions">
+              <button class="btn btn-muted blog-more-btn" data-blog-id="${escapeHtmlAttr(blogId)}" type="button" aria-label="${menuLabel}">...</button>
+            </div>
             <div class="blog-time">${time}</div>
-            ${deleteBtnHtml}
           </div>
           <div class="blog-footer-right">
             <span class="blog-heart-count" data-blog-id="${escapeHtmlAttr(blogId)}">${heartCount}</span>
@@ -171,9 +255,9 @@ export async function renderBlogsPage(el){
         <div class="mobile-panel-pane">
           <div class="panel blogs-panel">
           <div class="blogs-header">
-            <button class="btn new-blog-clone" aria-hidden="true" tabindex="-1">${t('new')}</button>
-            <h3>${t('blogs')}</h3>
-            <button id="new-blog" class="btn">${t('new')}</button>
+            <button id="blogs-pinned-toggle" class="btn blogs-pinned-toggle" type="button">${pinnedToggleLabel}</button>
+            <h3>${headerLabel}</h3>
+            <button id="new-blog" class="btn"${pinnedMode ? ' hidden' : ''}>${t('new')}</button>
           </div>
         <div id="blogs-list"></div>
           </div>
@@ -197,9 +281,10 @@ export async function renderBlogsPage(el){
     if(!listEl) return;
     const visibleBlogs = getVisibleBlogEntries();
     const previousScrollTop = listEl.scrollTop;
+    const emptyLabel = state.blogsPinnedMode ? (t('no_pinned_blogs') || 'No pinned blogs yet') : (t('no_blogs') || 'No blogs yet');
     listEl.innerHTML = visibleBlogs.length
       ? visibleBlogs.map(renderBlogEntryHtml).join('')
-      : `<div class="blog-comments-empty">${escapeHtml(t('no_blogs') || 'No blogs yet')}</div>`;
+      : `<div class="blog-comments-empty">${escapeHtml(emptyLabel)}</div>`;
     listEl.scrollTop = previousScrollTop;
     attachMiniProfilesBySelector(listEl, '.blog-author-pic[data-uuid]');
     visibleBlogs.forEach(async (b)=>{
@@ -239,17 +324,34 @@ export async function renderBlogsPage(el){
         setMobileBlogsView('comments');
       });
     });
-    qsa('.blog-delete-btn', listEl).forEach(btn=>{
-      btn.addEventListener('click', async (ev)=>{
+    qsa('.blog-more-btn', listEl).forEach(btn=>{
+      btn.addEventListener('click', async ev=>{
         ev.stopPropagation();
         ev.preventDefault();
         const blogId = btn.dataset.blogId;
         if(!blogId) return;
-        await deleteBlog(blogId, el);
+        openBlogActionModal(blogId, {
+          isPinned: getPinnedBlogIds(shared).has(blogId),
+          onPinToggle: async ()=>{
+            togglePinnedBlog(shared, blogId);
+            try{
+              await persistPinnedBlogIds(shared, getPinnedBlogIds(shared));
+            }catch(error){
+              togglePinnedBlog(shared, blogId);
+              alert(error?.error || t('update_failed') || 'Failed to update');
+              return;
+            }
+            normalizeSelectedBlog(shared);
+            await renderBlogsPage(el);
+          },
+          onDelete: async ()=>{
+            await deleteBlog(blogId, el);
+          }
+        });
       });
     });
     attachBottomLoadMore(listEl, {
-      canLoadMore: ()=> getVisibleBlogEntries().length < (state.blogs || []).length,
+      canLoadMore: ()=> getVisibleBlogEntries().length < getFilteredBlogEntries(shared).length,
       onLoadMore: async ()=>{
         const paging = ensureBlogPagingState();
         paging.listVisibleCount += BLOG_PAGE_SIZE;
@@ -263,6 +365,11 @@ export async function renderBlogsPage(el){
   document.getElementById('new-blog').addEventListener('click', async ()=>{
     location.hash = '#blog-new';
     renderRoute();
+  });
+  document.getElementById('blogs-pinned-toggle')?.addEventListener('click', async ()=>{
+    state.blogsPinnedMode = !state.blogsPinnedMode;
+    normalizeSelectedBlog(shared);
+    await renderBlogsPage(el);
   });
   qs('#blog-comments-back')?.addEventListener('click', ()=>{ setMobileBlogsView('list'); });
   wireBlogCommentInput();
@@ -419,18 +526,18 @@ async function toggleBlogHeart(blogId, triggerEl){
 }
 
 async function deleteBlog(blogId, containerEl){
-  const { api, state, t } = getMobileShared();
+  const shared = getMobileShared();
+  const { api, state, t } = shared;
   if(!blogId) return;
   const confirmLabel = t('delete_blog_confirm') || 'Delete this blog?';
   if(!confirm(confirmLabel)) return;
   try{
     await api(`/blogs/${encodeURIComponent(blogId)}`, 'DELETE');
     state.blogs = (state.blogs || []).filter(b=>b.id !== blogId);
+    const pinnedIds = getPinnedBlogIds(shared);
+    if(pinnedIds.delete(blogId)) await persistPinnedBlogIds(shared, pinnedIds);
     if(state.blogComments) delete state.blogComments[blogId];
-    if(state.selectedBlogId === blogId){
-      const nextBlog = state.blogs && state.blogs[0] ? state.blogs[0].id : null;
-      state.selectedBlogId = nextBlog || null;
-    }
+    normalizeSelectedBlog(shared);
     if(containerEl){ renderBlogsPage(containerEl); }
   }catch(e){
     alert(e?.error || t('delete_blog_failed') || 'Failed to delete blog');

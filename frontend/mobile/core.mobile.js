@@ -140,6 +140,7 @@ import {
   openMessageDeleteModal as popupOpenMessageDeleteModal,
   openMessageActionModal as popupOpenMessageActionModal,
   openFriendActionModal as popupOpenFriendActionModal,
+  openBlogActionModal as popupOpenBlogActionModal,
   openUserProfileModal as popupOpenUserProfileModal,
   isMessageDeleteModalOpenFor as popupIsMessageDeleteModalOpenFor,
   isMessageActionModalOpenFor as popupIsMessageActionModalOpenFor
@@ -540,6 +541,7 @@ const mobileSharedContext = {
   initLiveTzUpdater,
   updateProfilePresenceDisplays,
   populateFriendPreviewList,
+  openBlogActionModal,
   openUserProfilePopup,
   openImageCropper,
   refreshOwnProfileData,
@@ -1404,7 +1406,8 @@ function renderMarkdown(md=''){
       codeBlocks.push(`<pre><code>${normalizedCode}</code></pre>`);
       return `\u0000CODEBLOCK${index}\u0000`;
     });
-    // headings (#, ##, ###) at start of line
+    // small text and headings at start of line
+    s = s.replace(/(^|\n)-#\s+(.+?)(?=\n|$)/g, '$1<small class="muted">$2</small>');
     s = s.replace(/(^|\n)###\s+(.+?)(?=\n|$)/g, '$1<h3>$2</h3>');
     s = s.replace(/(^|\n)##\s+(.+?)(?=\n|$)/g, '$1<h2>$2</h2>');
     s = s.replace(/(^|\n)#\s+(.+?)(?=\n|$)/g, '$1<h1>$2</h1>');
@@ -4294,6 +4297,10 @@ function openFriendActionModal(friendUuid){
   popupOpenFriendActionModal(friendUuid);
 }
 
+function openBlogActionModal(blogId, options={}){
+  popupOpenBlogActionModal(blogId, options);
+}
+
 function openUserProfilePopup(userUuid, options={}){
   popupOpenUserProfileModal(userUuid, options);
 }
@@ -4788,16 +4795,22 @@ async function renderUserProfile(el, userUuid, opts={}){
     }
     const targetFriends = Array.isArray(u.friends) ? u.friends.slice() : [];
     let myFriends = Array.isArray(state.user?.friends) ? state.user.friends.slice() : [];
+    let outgoingRequestTargets = new Set();
     try{
       const fr = await api('/friends','GET');
       myFriends = fr?.friends || [];
+      outgoingRequestTargets = new Set((Array.isArray(fr?.outgoing) ? fr.outgoing : []).map(entry=>typeof entry?.to === 'string' ? entry.to.trim() : '').filter(Boolean));
     }catch(e){}
     const isOwnProfile = u.uuid === state.user?.uuid;
     const isFriend = myFriends.includes(u.uuid);
-    const profileActionLabel = isFriend ? escapeHtml(t('message_button') || 'Message') : escapeHtml(t('send_request') || 'Send Friend Request');
+    const hasOutgoingRequest = outgoingRequestTargets.has(u.uuid);
+    const profileActionClassName = hasOutgoingRequest && !isFriend ? 'btn btn-muted' : 'btn';
+    const profileActionLabel = isFriend
+      ? escapeHtml(t('message_button') || 'Message')
+      : escapeHtml(hasOutgoingRequest ? (t('request_sent') || 'Request sent') : (t('send_request') || 'Send Friend Request'));
     el.innerHTML = renderMobileProfilePage(u, {
       actionMarkup: `<button id="back-from-user" class="btn myspace-back-float">${escapeHtml(t('back'))}</button>`,
-      profileActionMarkup: !isOwnProfile ? `<button id="user-profile-primary-action" class="btn" type="button">${profileActionLabel}</button>` : '',
+      profileActionMarkup: !isOwnProfile ? `<button id="user-profile-primary-action" class="${profileActionClassName}" type="button"${hasOutgoingRequest && !isFriend ? ' disabled' : ''}>${profileActionLabel}</button>` : '',
       rolesPanelMarkup: renderMobileProfileRolesPanel(u, profileRoomContext),
       friendsListId: 'user-profile-friends-list',
       friendsCount: targetFriends.length
@@ -4829,9 +4842,12 @@ async function renderUserProfile(el, userUuid, opts={}){
           renderRoute();
           return;
         }
+        if(hasOutgoingRequest) return;
         profileActionBtn.disabled = true;
         try{
           await api('/friends/request','POST',{ to: u.uuid });
+          profileActionBtn.textContent = t('request_sent') || 'Request sent';
+          profileActionBtn.className = 'btn btn-muted';
           await refreshFriendInviteIndicator();
         }catch(e){
           profileActionBtn.disabled = false;

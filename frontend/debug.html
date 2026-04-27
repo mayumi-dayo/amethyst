@@ -122,11 +122,15 @@
       const appScript = document.createElement('script');
       appScript.type = 'module';
       const isMobile = mobileUa.test(navigator.userAgent || '') || isTouchMac;
+      const viewportWidth = Math.max(window.innerWidth || 0, document.documentElement?.clientWidth || 0);
+      const viewportHeight = Math.max(window.innerHeight || 0, document.documentElement?.clientHeight || 0);
+      const isWideMobile = isMobile && viewportWidth > 0 && viewportHeight > 0 && viewportWidth >= viewportHeight;
+      const useMobileBundle = isMobile && !isWideMobile;
       const stylesheet = document.getElementById('app-stylesheet');
       if (stylesheet) {
-        stylesheet.href = isMobile ? '/css/styles.mobile.css' : '/css/styles.desktop.css';
+        stylesheet.href = useMobileBundle ? '/css/styles.mobile.css' : '/css/styles.desktop.css';
       }
-      appScript.src = isMobile
+      appScript.src = useMobileBundle
         ? '/mobile/core.mobile.js?v=20260422h'
         : '/desktop/core.desktop.js?v=20260422h';
       document.body.appendChild(appScript);
