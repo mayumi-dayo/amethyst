@@ -91,7 +91,7 @@
       if (stylesheet) {
         stylesheet.href = useMobileBundle ? '/css/styles.mobile.css' : '/css/styles.desktop.css';
       }
-      appScript.src = isMobile
+      appScript.src = useMobileBundle
         ? '/mobile/core.mobile.js?v=20260422h'
         : '/desktop/core.desktop.js?v=20260422h';
       document.body.appendChild(appScript);
