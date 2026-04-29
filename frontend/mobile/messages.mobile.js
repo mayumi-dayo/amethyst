@@ -1,4 +1,10 @@
 import { getMobileShared } from '/mobile/shared.mobile.js';
+import {
+  getGroupChatDisplayName,
+  hydrateGroupChatCard,
+  isGroupChatRoom,
+  openGroupChatCreateModal
+} from '/mobile/groupchat.mobile.js';
 
 const IMAGE_PREVIEW_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(?:[?#][^\s)]*)?$/i;
 const IMAGE_PREVIEW_MARKDOWN_RE = /!\[[^\]]*\]\(([^)\s]+)\)/ig;
@@ -32,7 +38,7 @@ function findComposerImagePreviewUrls(text){
   return results;
 }
 
-function renderComposerImagePreview(previewEl, text, t){
+function renderComposerImagePreview(previewEl, text){
   if(!previewEl) return;
   const rawUrls = findComposerImagePreviewUrls(text);
   if(!rawUrls.length){
@@ -57,7 +63,7 @@ function renderComposerImagePreview(previewEl, text, t){
   previewEl.hidden = false;
 }
 
-let selectedDmUuid = null;
+let selectedConversationId = null;
 
 function dmKey(a, b){
   if(!a || !b) return null;
@@ -74,27 +80,29 @@ function normalizeFriendId(entry){
   return null;
 }
 
+function isDirectDmRoomId(roomId, userUuid){
+  if(!roomId || !userUuid) return false;
+  const parts = String(roomId).split(':').map(part=> part.trim()).filter(Boolean);
+  if(parts.length !== 2) return false;
+  if(!parts.includes(userUuid)) return false;
+  return parts.slice().sort().join(':') === roomId;
+}
+
 function getOtherParticipantFromDm(roomId, userUuid){
-  if(!roomId || !userUuid) return null;
-  const parts = String(roomId).split(':');
-  if(parts.length !== 2) return null;
-  const [a, b] = parts;
-  if(a === userUuid) return b;
-  if(b === userUuid) return a;
-  return null;
+  if(!isDirectDmRoomId(roomId, userUuid)) return null;
+  return String(roomId).split(':').find(part=> part !== userUuid) || null;
 }
 
 function updateDmLastActivityFromMessage(state, msg){
   if(!msg || !state?.user?.uuid) return;
-  const channel = msg.channel || '';
-  if(channel !== 'dm') return;
-  const other = getOtherParticipantFromDm(msg.roomId || '', state.user.uuid);
-  if(!other) return;
+  if((msg.channel || '') !== 'dm') return;
+  const roomId = typeof msg.roomId === 'string' ? msg.roomId.trim() : '';
+  if(!roomId) return;
   const ts = Number(msg.ts || msg.createdAt || msg.updatedAt || Date.now());
   if(!Number.isFinite(ts)) return;
   if(!state.dmLastActivity) state.dmLastActivity = {};
-  const prev = state.dmLastActivity[other];
-  if(!prev || ts > prev) state.dmLastActivity[other] = ts;
+  const prev = state.dmLastActivity[roomId];
+  if(!prev || ts > prev) state.dmLastActivity[roomId] = ts;
 }
 
 export function updateDmLastActivityFromMessages(list){
@@ -103,8 +111,8 @@ export function updateDmLastActivityFromMessages(list){
   list.forEach(msg=> updateDmLastActivityFromMessage(state, msg));
 }
 
-function sortFriendsByDmRecency(state, uuids){
-  const list = Array.isArray(uuids) ? uuids.slice() : [];
+function sortConversationRoomIdsByRecency(state, roomIds){
+  const list = Array.isArray(roomIds) ? roomIds.slice() : [];
   const map = state.dmLastActivity || {};
   const collator = (typeof Intl !== 'undefined' && Intl.Collator) ? new Intl.Collator(undefined, { sensitivity: 'base' }) : null;
   list.sort((a, b)=>{
@@ -117,20 +125,78 @@ function sortFriendsByDmRecency(state, uuids){
   return list;
 }
 
+function buildConversationEntries(friendEntries, rooms){
+  const { state } = getMobileShared();
+  const userUuid = state.user?.uuid || '';
+  const roomMap = new Map((Array.isArray(rooms) ? rooms : []).map(room=> [room.id, room]));
+  const entries = [];
+  const seen = new Set();
+  const addDirectConversation = (friendUuid)=>{
+    if(!friendUuid || friendUuid === userUuid) return;
+    const roomId = dmKey(userUuid, friendUuid);
+    if(!roomId || seen.has(roomId)) return;
+    seen.add(roomId);
+    entries.push({ id: roomId, roomId, kind: 'direct', uuid: friendUuid, room: roomMap.get(roomId) || null });
+  };
+
+  (Array.isArray(friendEntries) ? friendEntries : []).forEach(entry=> addDirectConversation(normalizeFriendId(entry)));
+  Object.keys(state.dmLastActivity || {}).forEach(roomId=>{
+    if(!isDirectDmRoomId(roomId, userUuid)) return;
+    const otherUuid = getOtherParticipantFromDm(roomId, userUuid);
+    if(otherUuid) addDirectConversation(otherUuid);
+  });
+  (Array.isArray(rooms) ? rooms : []).forEach(room=>{
+    if(!isGroupChatRoom(room) || seen.has(room.id)) return;
+    seen.add(room.id);
+    entries.push({ id: room.id, roomId: room.id, kind: 'group', room, uuid: null });
+  });
+  const selected = getRenderMessagesSelected();
+  if(selected && !seen.has(selected)){
+    if(isDirectDmRoomId(selected, userUuid)){
+      const otherUuid = getOtherParticipantFromDm(selected, userUuid);
+      if(otherUuid) addDirectConversation(otherUuid);
+    }else{
+      const selectedRoom = roomMap.get(selected);
+      if(selectedRoom && isGroupChatRoom(selectedRoom)){
+        seen.add(selectedRoom.id);
+        entries.push({ id: selectedRoom.id, roomId: selectedRoom.id, kind: 'group', room: selectedRoom, uuid: null });
+      }
+    }
+  }
+  const order = sortConversationRoomIdsByRecency(state, entries.map(entry=> entry.roomId));
+  const entryMap = new Map(entries.map(entry=> [entry.roomId, entry]));
+  return order.map(roomId=> entryMap.get(roomId)).filter(Boolean);
+}
+
+function splitUsersByPresence(users, presenceEntryIsOnline){
+  const online = [];
+  const offline = [];
+  (Array.isArray(users) ? users : []).forEach(user=>{
+    if(presenceEntryIsOnline(user)) online.push(user);
+    else offline.push(user);
+  });
+  return { online, offline };
+}
+
+function renderGroupMemberEntry(user, roomId, escapeHtml){
+  const uuid = user?.uuid || '';
+  const photo = user?.profile?.photo || '/import/defaultProfile.jpg';
+  const name = user?.name || uuid;
+  const status = user?.status || '';
+  return `<div class="friend" data-uuid="${escapeHtml(uuid)}" data-display-name="${escapeHtml(name)}" data-room-id="${escapeHtml(roomId || '')}"><img class="avatar" src="${escapeHtml(photo)}"/><div class="friend-meta"><span class="friend-name">${escapeHtml(name)}</span><span class="friend-status">${escapeHtml(status)}</span></div></div>`;
+}
+
 export function getRenderMessagesSelected(){
-  return selectedDmUuid;
+  return selectedConversationId;
 }
 
 export function setRenderMessagesSelected(value){
-  selectedDmUuid = value || null;
-  return selectedDmUuid;
+  selectedConversationId = value || null;
+  return selectedConversationId;
 }
 
 export function getCurrentDmRoomId(){
-  const { state } = getMobileShared();
-  const selectedFriend = getRenderMessagesSelected();
-  if(!state.user || !selectedFriend) return null;
-  return dmKey(state.user.uuid, selectedFriend);
+  return getRenderMessagesSelected();
 }
 
 export function rebuildDmLastActivity(){
@@ -140,28 +206,14 @@ export function rebuildDmLastActivity(){
   updateDmLastActivityFromMessages(state.messages);
 }
 
-export function getDmConversationUuids(friendEntries){
-  const { state } = getMobileShared();
-  const known = new Set();
-  (Array.isArray(friendEntries) ? friendEntries : []).forEach(entry=>{
-    const uuid = normalizeFriendId(entry);
-    if(uuid) known.add(uuid);
-  });
-  Object.keys(state.dmLastActivity || {}).forEach(uuid=>{
-    if(uuid && uuid !== state.user?.uuid) known.add(uuid);
-  });
-  const selected = getRenderMessagesSelected();
-  if(selected) known.add(selected);
-  return sortFriendsByDmRecency(state, Array.from(known));
+export function getDmConversationUuids(friendEntries, rooms=[]){
+  return buildConversationEntries(friendEntries, rooms).map(entry=> entry.roomId);
 }
 
 export function updateDmFriendUnreadBadges(){
   const { state } = getMobileShared();
-  if(!state.user) return;
-  document.querySelectorAll('.messages-side .friend[data-uuid]').forEach(friendEl => {
-    const otherUuid = friendEl.dataset.uuid;
-    if(!otherUuid) return;
-    const roomId = dmKey(state.user.uuid, otherUuid);
+  document.querySelectorAll('.messages-side .friend[data-room-id]').forEach(friendEl => {
+    const roomId = friendEl.dataset.roomId || '';
     if(!roomId) return;
     const count = state.unread[roomId] || 0;
     let badge = friendEl.querySelector('.friend-unread');
@@ -183,12 +235,12 @@ export function updateDmFriendOrdering(){
   const { state } = getMobileShared();
   const listEl = document.querySelector('.messages-side .rooms-list');
   if(!listEl) return;
-  const items = Array.from(listEl.querySelectorAll('.friend[data-uuid]'));
+  const items = Array.from(listEl.querySelectorAll('.friend[data-room-id]'));
   if(!items.length) return;
-  const uuids = items.map(item=>item.dataset.uuid);
-  const sorted = sortFriendsByDmRecency(state, uuids);
-  const order = new Map(sorted.map((uuid, idx)=> [uuid, idx]));
-  items.sort((a, b)=> (order.get(a.dataset.uuid) || 0) - (order.get(b.dataset.uuid) || 0));
+  const roomIds = items.map(item=> item.dataset.roomId || '').filter(Boolean);
+  const sorted = sortConversationRoomIdsByRecency(state, roomIds);
+  const order = new Map(sorted.map((roomId, idx)=> [roomId, idx]));
+  items.sort((a, b)=> (order.get(a.dataset.roomId) || 0) - (order.get(b.dataset.roomId) || 0));
   items.forEach(item=> listEl.appendChild(item));
   updateDmFriendUnreadBadges();
 }
@@ -215,8 +267,7 @@ export async function handleDmFileUpload(file, { roomIdOverride, chatEl, textare
     isNearBottom
   } = shared;
   if(!file || !state.user) return;
-  const selectedUuid = getRenderMessagesSelected();
-  const dmRoomId = roomIdOverride || (selectedUuid ? dmKey(state.user.uuid, selectedUuid) : null);
+  const dmRoomId = roomIdOverride || getCurrentDmRoomId();
   if(!dmRoomId) return;
   const chatElement = chatEl || document.getElementById('dm-chat');
   try{
@@ -286,11 +337,8 @@ export async function renderMessagesPage(el){
     emitActivity,
     clearMobileMessagesTransitionTimer,
     setMobileMessagesView,
-    openUserProfilePopup,
     setFriendStatusText,
     applyFriendNameplate,
-    updateDmFriendUnreadBadges,
-    updateDmFriendOrdering,
     renderRoute,
     fetchRoomSettingsFromServer,
     applyRoomBackground,
@@ -311,56 +359,109 @@ export async function renderMessagesPage(el){
     insertMessagesToState,
     appendMessageToActiveChat,
     getDraft,
+    setDraft,
     emitTyping,
     updatePresenceIndicators,
     updateReplyPreviewUI,
-    clearPendingReply
+    clearPendingReply,
+    presenceEntryIsOnline
   } = shared;
 
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
   hideMiniProfile(true);
   const fr = await api('/friends','GET');
   try{ updateFriendInviteIndicatorFromData(fr); }catch(e){}
-  const sortedFriends = getDmConversationUuids(fr.friends || []);
   const roomsRes = await api('/rooms','GET');
   const allRooms = roomsRes.rooms || [];
   updateRoomChannelCacheFromRooms(allRooms);
-  if(state.activeRoomId && allRooms.some(rm=>rm.id===state.activeRoomId)){
+  if(state.activeRoomId && allRooms.some(room=> room.id === state.activeRoomId)){
     state.lastRoomBeforeMessages = state.activeRoomId;
   }
 
+  const conversations = buildConversationEntries(fr.friends || [], allRooms);
   const selectedValue = getRenderMessagesSelected();
-  const selected = (selectedValue && sortedFriends.includes(selectedValue))
-    ? selectedValue
-    : (sortedFriends[0] || null);
-  setRenderMessagesSelected(selected);
+  const selectedConversation = conversations.find(entry=> entry.roomId === selectedValue) || conversations[0] || null;
+  const selectedRoomId = selectedConversation?.roomId || null;
+  setRenderMessagesSelected(selectedRoomId);
+
   let selectedFriend = null;
-  if(selected){
-    try{ selectedFriend = await getUser(selected); }catch(e){ selectedFriend = null; }
+  if(selectedConversation?.kind === 'direct' && selectedConversation.uuid){
+    try{ selectedFriend = await getUser(selectedConversation.uuid); }catch(e){ selectedFriend = null; }
   }
+  let selectedGroupUsers = [];
+  let selectedGroupName = '';
+  if(selectedConversation?.kind === 'group' && selectedConversation.room){
+    selectedGroupName = await getGroupChatDisplayName(selectedConversation.room, { includeCurrentUser: true });
+    selectedGroupUsers = await Promise.all((selectedConversation.room.members || []).map(async memberId=>{
+      try{ return await getUser(memberId); }catch(e){ return { uuid: memberId, name: memberId, profile: {}, status: '' }; }
+    }));
+  }
+  const groupMemberGroups = splitUsersByPresence(selectedGroupUsers, presenceEntryIsOnline);
   const customizeLabel = t('customize_chat') || 'Customise chat';
-  const dmHeaderHtml = selected ? `
-        <div class="dm-header-row">
-          <button id="dm-mobile-back" class="btn mobile-nav-btn" type="button" aria-label="Back">&lt;</button>
-          <div id="dm-header" class="friend dm-header" data-uuid="${escapeHtml(selected)}" data-presence-uuid="${escapeHtml(selected)}">
-            <img class="avatar" src="${escapeHtml(selectedFriend?.profile?.photo || '/import/defaultProfile.jpg')}"/>
-            <div class="friend-meta">
-              <span class="friend-name">${escapeHtml(selectedFriend?.name || selected)}</span>
-              <span class="friend-status muted">${escapeHtml(selectedFriend?.status || '')}</span>
-            </div>
+  let dmHeaderHtml = `<div class="dm-header-row"><button id="dm-mobile-back" class="btn mobile-nav-btn" type="button" aria-label="Back">&lt;</button><h3>${t('messages')}</h3></div>`;
+  if(selectedConversation?.kind === 'direct'){
+    dmHeaderHtml = `
+      <div class="dm-header-row">
+        <button id="dm-mobile-back" class="btn mobile-nav-btn" type="button" aria-label="Back">&lt;</button>
+        <div id="dm-header" class="friend dm-header" data-room-id="${escapeHtml(selectedRoomId || '')}" data-uuid="${escapeHtml(selectedConversation.uuid || '')}" data-presence-uuid="${escapeHtml(selectedConversation.uuid || '')}">
+          <img class="avatar" src="${escapeHtml(selectedFriend?.profile?.photo || '/import/defaultProfile.jpg')}"/>
+          <div class="friend-meta">
+            <span class="friend-name">${escapeHtml(selectedFriend?.name || selectedConversation.uuid || '')}</span>
+            <span class="friend-status muted">${escapeHtml(selectedFriend?.status || '')}</span>
           </div>
+        </div>
+        <button id="dm-customize-btn" class="btn dm-customize-btn">${customizeLabel}</button>
+      </div>`;
+  }else if(selectedConversation?.kind === 'group'){
+    const preferredUser = selectedGroupUsers.find(user=> user?.uuid !== state.user?.uuid) || selectedGroupUsers[0] || null;
+    dmHeaderHtml = `
+      <div class="dm-header-row">
+        <button id="dm-mobile-back" class="btn mobile-nav-btn" type="button" aria-label="Back">&lt;</button>
+        <div id="dm-header" class="friend dm-header group-chat-header" data-room-id="${escapeHtml(selectedRoomId || '')}">
+          <img class="avatar" src="${escapeHtml(selectedConversation.room?.icon || preferredUser?.profile?.photo || '/import/defaultProfile.jpg')}"/>
+          <div class="friend-meta">
+            <span class="friend-name">${escapeHtml(selectedGroupName || selectedConversation.room?.name || 'Group chat')}</span>
+            <span class="friend-status muted">${escapeHtml(`${selectedGroupUsers.length} members`)}</span>
+          </div>
+        </div>
+        <div class="mobile-dm-actions">
           <button id="dm-customize-btn" class="btn dm-customize-btn">${customizeLabel}</button>
         </div>
-        ` : `<div class="dm-header-row"><button id="dm-mobile-back" class="btn mobile-nav-btn" type="button" aria-label="Back">&lt;</button><h3>${t('messages')}</h3></div>`;
+      </div>`;
+  }
+
+  const conversationListHtml = conversations.map(entry=>{
+    const initialName = entry.kind === 'group'
+      ? (entry.room?.name || (entry.room?.members || []).join(', ') || entry.roomId)
+      : (entry.uuid || entry.roomId);
+    return `<div class="friend${selectedRoomId === entry.roomId ? ' active' : ''}${entry.kind === 'group' ? ' group-chat-entry' : ''}" data-room-id="${escapeHtml(entry.roomId)}"${entry.uuid ? ` data-uuid="${escapeHtml(entry.uuid)}"` : ''} data-kind="${entry.kind}"><img class="avatar" src="/import/defaultProfile.jpg"/><div class="friend-meta"><span class="friend-name">${escapeHtml(initialName)}</span><span class="friend-status"></span></div></div>`;
+  }).join('');
+
+  const membersPaneHtml = selectedConversation?.kind === 'group'
+    ? `
+      <div class="mobile-panel-pane mobile-messages-members-pane">
+        <div class="side-panel members-side" id="dm-members-side">
+          <div class="rooms-list">
+            <button id="dm-members-back" class="btn mobile-nav-btn mobile-members-back" type="button" aria-label="Back">&lt;</button>
+            <div class="members-group" data-group="online">
+              <div class="members-group-body">${groupMemberGroups.online.map(user=> renderGroupMemberEntry(user, selectedRoomId, escapeHtml)).join('')}</div>
+            </div>
+            <div class="members-group" data-group="offline">
+              <div class="members-group-body">${groupMemberGroups.offline.length ? groupMemberGroups.offline.map(user=> renderGroupMemberEntry(user, selectedRoomId, escapeHtml)).join('') : `<div class="members-group-empty">${escapeHtml(t('room_members_empty') || 'No members yet')}</div>`}</div>
+            </div>
+          </div>
+        </div>
+      </div>`
+    : '';
 
   el.innerHTML = `
     <div class="layout mobile-messages-layout" data-mobile-panel="messages" data-mobile-view="${shared.mobileUiState.messagesView}">
       <div class="mobile-panel-track">
         <div class="mobile-panel-pane mobile-messages-list-pane">
           <div class="side-panel messages-side">
-            <div style="font-weight:bold">${t('direct_messages')}</div>
+            <div class="messages-side-header"><span>${t('direct_messages')}</span><button id="group-chat-create-btn" class="btn message-add-btn" type="button" aria-label="${escapeHtml(t('new_group_chat') || 'New group chat')}">+</button></div>
             <div class="rooms-list">
-              ${(sortedFriends.map(f=>`<div class="friend" data-uuid="${escapeHtml(f)}"><img class="avatar" src="/import/defaultProfile.jpg"/><div class="friend-meta"><span class="friend-name">${escapeHtml(f)}</span><span class="friend-status"></span></div></div>`).join(''))}
+              ${conversationListHtml}
             </div>
           </div>
         </div>
@@ -373,7 +474,7 @@ export async function renderMessagesPage(el){
             <div class="panel input-panel">
               <div id="dm-image-preview" class="reply-preview" hidden></div>
               <div id="dm-reply-preview" class="reply-preview" hidden></div>
-              <div id="typing-indicator-dm-${escapeHtml(selected || 'none')}" class="typing-indicator" style="display:none"></div>
+              <div id="typing-indicator-dm-${escapeHtml(selectedRoomId || 'none')}" class="typing-indicator" style="display:none"></div>
               <div class="chat-input-row">
                 <button id="dm-attach-btn" class="btn">🖼️</button>
                 <input id="dm-file-input" type="file" accept="*/*" style="display:none" />
@@ -383,145 +484,162 @@ export async function renderMessagesPage(el){
             </div>
           </div>
         </div>
+        ${membersPaneHtml}
       </div>
     </div>
   `;
-  el.querySelectorAll('.messages-side .friend[data-uuid]').forEach(fe=>{
-    const uuid = fe.dataset.uuid;
-    if(uuid) attachMiniProfileHover(fe, uuid);
-  });
-  const dmHeaderEl = el.querySelector('#dm-header');
-  if(dmHeaderEl && dmHeaderEl.dataset.uuid){ attachMiniProfileHover(dmHeaderEl, dmHeaderEl.dataset.uuid); }
 
-  qsa('.messages-side .friend').forEach(f=>f.addEventListener('click', async (ev)=>{
-    const uuid = ev.currentTarget.dataset.uuid;
-    if(!uuid) return;
-    if(uuid === selected){
+  const conversationMap = new Map(conversations.map(entry=> [entry.roomId, entry]));
+  el.querySelectorAll('.messages-side .friend[data-room-id]').forEach(async cardEl=>{
+    const roomId = cardEl.dataset.roomId || '';
+    const entry = conversationMap.get(roomId);
+    if(!entry) return;
+    if(entry.kind === 'group'){
+      await hydrateGroupChatCard(cardEl, entry.room || { id: roomId, members: [] });
+      return;
+    }
+    const uuid = entry.uuid || '';
+    if(uuid) attachMiniProfileHover(cardEl, uuid);
+    try{
+      const user = await getUser(uuid);
+      const img = cardEl.querySelector('.avatar'); if(img) img.src = user.profile?.photo || '/import/defaultProfile.jpg';
+      const nameEl = cardEl.querySelector('.friend-name'); if(nameEl) nameEl.textContent = user.name || user.uuid;
+      const statusEl = cardEl.querySelector('.friend-status'); if(statusEl) setFriendStatusText(statusEl, user.status || '');
+      applyFriendNameplate(cardEl, user);
+    }catch(e){}
+  });
+  el.querySelectorAll('#dm-members-side .friend[data-uuid]').forEach(memberEl=>{
+    const uuid = memberEl.dataset.uuid || '';
+    if(uuid) attachMiniProfileHover(memberEl, uuid);
+  });
+
+  const dmHeaderEl = el.querySelector('#dm-header');
+  if(selectedConversation?.kind === 'direct' && dmHeaderEl && selectedConversation.uuid){
+    attachMiniProfileHover(dmHeaderEl, selectedConversation.uuid);
+    if(selectedFriend) applyFriendNameplate(dmHeaderEl, selectedFriend);
+  }
+  if(selectedConversation?.kind === 'group' && dmHeaderEl){
+    dmHeaderEl.addEventListener('click', ()=> setMobileMessagesView('members'));
+  }
+
+  qsa('.messages-side .friend[data-room-id]').forEach(item=> item.addEventListener('click', async (ev)=>{
+    const roomId = ev.currentTarget.dataset.roomId || '';
+    if(!roomId) return;
+    if(roomId === selectedRoomId){
       if(shared.mobileUiState.messagesView !== 'chat'){
         clearMobileMessagesTransitionTimer();
         setMobileMessagesView('chat');
       }
       return;
     }
-    setRenderMessagesSelected(uuid);
+    setRenderMessagesSelected(roomId);
     transitionMobileMessagesToChat(()=> renderMessagesPage(el));
     try{ emitActivity(); }catch(e){}
   }));
-  qs('#dm-mobile-back')?.addEventListener('click', ()=>{ clearMobileMessagesTransitionTimer(); setMobileMessagesView('list'); });
 
-  qsa('.messages-side .friend').forEach(async fe => {
-    const uuid = fe.dataset.uuid;
-    try{
-      const u = await getUser(uuid);
-      const img = fe.querySelector('.avatar'); if(img) img.src = u.profile?.photo || '/import/defaultProfile.jpg';
-      const nm = fe.querySelector('.friend-name'); if(nm) nm.textContent = u.name || u.uuid;
-      const st = fe.querySelector('.friend-status'); if(st) setFriendStatusText(st, u.status || '');
-      applyFriendNameplate(fe, u);
-      if(selected && uuid === selected){
-        const headerImg = qs('#dm-header .avatar'); if(headerImg) headerImg.src = u.profile?.photo || '/import/defaultProfile.jpg';
-        const headerName = qs('#dm-header .friend-name'); if(headerName) headerName.textContent = u.name || u.uuid;
-        const headerStatus = qs('#dm-header .friend-status'); if(headerStatus) setFriendStatusText(headerStatus, u.status || '');
+  qs('#group-chat-create-btn')?.addEventListener('click', ()=>{
+    openGroupChatCreateModal({
+      friendEntries: fr.friends || [],
+      onCreated: async (room)=>{
+        if(room?.id) setRenderMessagesSelected(room.id);
+        transitionMobileMessagesToChat(()=> renderMessagesPage(el));
       }
-    }catch(e){}
+    });
+  });
+  qs('#dm-mobile-back')?.addEventListener('click', ()=>{ clearMobileMessagesTransitionTimer(); setMobileMessagesView('list'); });
+  qs('#dm-members-back')?.addEventListener('click', ()=> setMobileMessagesView('chat'));
+  qs('#dm-customize-btn')?.addEventListener('click', (ev)=>{
+    ev.stopPropagation();
+    if(!selectedRoomId) return;
+    state.dmSettingsTarget = selectedRoomId;
+    try{ sessionStorage.setItem('dmSettingsTarget', selectedRoomId); }catch(e){}
+    location.hash = '#dm-settings';
+    renderRoute();
   });
   updateDmFriendUnreadBadges();
   updateDmFriendOrdering();
 
-  if(selected){
-    const header = qs('#dm-header');
-    if(header){
-      applyFriendNameplate(header, selectedFriend);
-    }
-    const customizeBtn = qs('#dm-customize-btn');
-    if(customizeBtn){
-      customizeBtn.addEventListener('click', (ev)=>{
-        ev.stopPropagation();
-        state.dmSettingsTarget = selected;
-        try{ sessionStorage.setItem('dmSettingsTarget', selected); }catch(e){}
-        location.hash = '#dm-settings';
-        renderRoute();
-      });
-    }
-  }
-
-  if(!selected){
+  if(!selectedConversation || !selectedRoomId){
     setActiveConversationFocus(null, null);
     qs('#dm-chat').innerHTML = `<div class="msg">${t('select_friend')}</div>`;
     return;
   }
 
-  const dmKeyStr = dmKey(state.user.uuid, selected);
-  state.activeRoomId = dmKeyStr;
-  try{ await fetchRoomSettingsFromServer(dmKeyStr); }catch(e){}
-  const fallbackBanner = selectedFriend?.profile?.banner || '/import/defaultRoomBanner.jpg';
-  const dmBgSource = { id: dmKeyStr, background: fallbackBanner };
+  state.activeRoomId = selectedRoomId;
+  try{ await fetchRoomSettingsFromServer(selectedRoomId); }catch(e){}
+  const bgSource = selectedConversation.kind === 'group'
+    ? (selectedConversation.room || { id: selectedRoomId, background: null })
+    : { id: selectedRoomId, background: selectedFriend?.profile?.banner || '/import/defaultRoomBanner.jpg' };
   const mainContainer = document.getElementById('main');
-  if(mainContainer){
-    applyRoomBackground(mainContainer, dmBgSource);
-  }
+  if(mainContainer) applyRoomBackground(mainContainer, bgSource);
   if(socket && socket.connected && state.activeRoomId){ try{ socket.emit('join', state.activeRoomId); }catch(e){} }
   clearPendingScroll(state.activeRoomId);
   renderUnreadIndicator(state.activeRoomId);
-  setActiveConversationFocus(dmKeyStr, 'dm');
-  renderTypingIndicator(dmKeyStr, 'dm');
+  setActiveConversationFocus(selectedRoomId, 'dm');
+  renderTypingIndicator(selectedRoomId, 'dm');
   const chat = qs('#dm-chat');
-  if(chat){ chat.innerHTML = `<div class="chat-loading">${t('loading') || 'Loading...'}</div>`; }
-  await ensureConversationHistory(dmKeyStr, 'dm');
-  const msgs = getConversationMessages(dmKeyStr, 'dm');
+  if(chat) chat.innerHTML = `<div class="chat-loading">${t('loading') || 'Loading...'}</div>`;
+  await ensureConversationHistory(selectedRoomId, 'dm');
+  const msgs = getConversationMessages(selectedRoomId, 'dm');
   await renderMessageGroups(chat, msgs);
-  applyUnreadMessageHighlight(dmKeyStr, 'dm', chat);
-  updateChannelWelcomeHeader(chat, dmKeyStr, 'dm', 'dm');
-  attachInfiniteScroll(chat, dmKeyStr, 'dm', {
-    onAfterRender: ()=> updateChannelWelcomeHeader(chat, dmKeyStr, 'dm', 'dm')
+  applyUnreadMessageHighlight(selectedRoomId, 'dm', chat);
+  updateChannelWelcomeHeader(chat, selectedRoomId, 'dm', 'dm');
+  attachInfiniteScroll(chat, selectedRoomId, 'dm', {
+    onAfterRender: ()=> updateChannelWelcomeHeader(chat, selectedRoomId, 'dm', 'dm')
   });
   maybeScroll(chat);
 
   const dmAttachBtn = qs('#dm-attach-btn');
   const dmFileInput = qs('#dm-file-input');
   const dmInput = qs('#dm-input');
-  dmAttachBtn.addEventListener('click', ()=> dmFileInput.click());
-  dmFileInput.addEventListener('change', async (ev)=>{
-    const f = ev.target.files && ev.target.files[0]; if(!f) return;
+  dmAttachBtn?.addEventListener('click', ()=> dmFileInput?.click());
+  dmFileInput?.addEventListener('change', async (ev)=>{
+    const f = ev.target.files && ev.target.files[0];
+    if(!f) return;
     try{
-      await handleDmFileUpload(f, { roomIdOverride: dmKeyStr, chatEl: chat, textareaEl: dmInput });
+      await handleDmFileUpload(f, { roomIdOverride: selectedRoomId, chatEl: chat, textareaEl: dmInput });
     }finally{
       dmFileInput.value = '';
     }
   });
 
-  qs('#dm-send').addEventListener('click', async ()=>{
-    const text = qs('#dm-input').value; if(!text) return;
+  const dmSendBtn = qs('#dm-send');
+  const dmImagePreviewEl = qs('#dm-image-preview');
+  const syncDmImagePreview = ()=> renderComposerImagePreview(dmImagePreviewEl, dmInput?.value || '');
+  dmSendBtn?.addEventListener('click', async ()=>{
+    const text = dmInput?.value;
+    if(!text) return;
     const replyMeta = state.pendingReply;
     if(socket && socket.connected){
-      const payload = { roomId: dmKeyStr, channel: 'dm', text };
-      if(replyMeta && replyMeta.roomId === dmKeyStr && (!replyMeta.channel || replyMeta.channel === 'dm')){
-        payload.replyTo = replyMeta.messageId;
-      }
+      const payload = { roomId: selectedRoomId, channel: 'dm', text };
+      if(replyMeta && replyMeta.roomId === selectedRoomId && (!replyMeta.channel || replyMeta.channel === 'dm')) payload.replyTo = replyMeta.messageId;
       socket.emit('message', payload);
-      socket.emit('typing:stop', { roomId: dmKeyStr, channel: 'dm' });
-      qs('#dm-input').value = '';
-      try{ qs('#dm-input').dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      socket.emit('typing:stop', { roomId: selectedRoomId, channel: 'dm' });
+      if(dmInput){
+        dmInput.value = '';
+        try{ dmInput.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      }
       syncDmImagePreview();
-      try{ clearDraft(dmKeyStr, 'dm'); }catch(e){}
-      try{ localStorage.removeItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`); }catch(e){}
-      shared.clearPendingReply({ roomId: dmKeyStr, channel: 'dm' });
+      try{ clearDraft(selectedRoomId, 'dm'); }catch(e){}
+      try{ localStorage.removeItem(`caret:${(state.user?.uuid)||'anon'}:${selectedRoomId}:dm`); }catch(e){}
+      clearPendingReply({ roomId: selectedRoomId, channel: 'dm' });
       maybeScroll(chat);
       try{ emitActivity(); }catch(e){}
       return;
     }
     try{
-      const payload = { roomId: dmKeyStr, channel: 'dm', text };
-      if(replyMeta && replyMeta.roomId === dmKeyStr && (!replyMeta.channel || replyMeta.channel === 'dm')){
-        payload.replyTo = replyMeta.messageId;
-      }
+      const payload = { roomId: selectedRoomId, channel: 'dm', text };
+      if(replyMeta && replyMeta.roomId === selectedRoomId && (!replyMeta.channel || replyMeta.channel === 'dm')) payload.replyTo = replyMeta.messageId;
       const resp = await api('/messages','POST', payload);
       const created = resp && resp.msg ? normalizeMessage(resp.msg) : null;
-      try{ clearDraft(dmKeyStr, 'dm'); }catch(e){}
-      try{ localStorage.removeItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`); }catch(e){}
-      qs('#dm-input').value = '';
-      try{ qs('#dm-input').dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      try{ clearDraft(selectedRoomId, 'dm'); }catch(e){}
+      try{ localStorage.removeItem(`caret:${(state.user?.uuid)||'anon'}:${selectedRoomId}:dm`); }catch(e){}
+      if(dmInput){
+        dmInput.value = '';
+        try{ dmInput.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      }
       syncDmImagePreview();
-      shared.clearPendingReply({ roomId: dmKeyStr, channel: 'dm' });
+      clearPendingReply({ roomId: selectedRoomId, channel: 'dm' });
       if(created){
         insertMessagesToState([created]);
         const wasNear = chat ? shared.isNearBottom(chat) : true;
@@ -533,41 +651,47 @@ export async function renderMessagesPage(el){
       alert('send failed');
     }
   });
-  const dmTa = qs('#dm-input');
-  const dmImagePreviewEl = qs('#dm-image-preview');
-  const syncDmImagePreview = ()=> renderComposerImagePreview(dmImagePreviewEl, dmTa?.value || '', t);
-  if(dmTa){
+
+  if(dmInput){
     try{
-      const d = getDraft(dmKeyStr, 'dm'); if(typeof d === 'string') dmTa.value = d;
-      try{ dmTa.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      const d = getDraft(selectedRoomId, 'dm');
+      if(typeof d === 'string') dmInput.value = d;
+      try{ dmInput.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
       try{
-        const posRaw = localStorage.getItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`);
-        if(posRaw){ const pos = JSON.parse(posRaw); if(pos && typeof pos.s==='number' && typeof pos.e==='number'){ dmTa.selectionStart = pos.s; dmTa.selectionEnd = pos.e; } }
+        const posRaw = localStorage.getItem(`caret:${(state.user?.uuid)||'anon'}:${selectedRoomId}:dm`);
+        if(posRaw){
+          const pos = JSON.parse(posRaw);
+          if(pos && typeof pos.s === 'number' && typeof pos.e === 'number'){
+            dmInput.selectionStart = pos.s;
+            dmInput.selectionEnd = pos.e;
+          }
+        }
       }catch(e){}
-      dmTa.addEventListener('input', ()=> shared.setDraft(dmKeyStr, 'dm', dmTa.value));
+      dmInput.addEventListener('input', ()=> setDraft(selectedRoomId, 'dm', dmInput.value));
       const saveCaret = ()=>{
-        try{ const s = dmTa.selectionStart||0, e = dmTa.selectionEnd||0; localStorage.setItem(`caret:${(state.user?.uuid)||'anon'}:${dmKeyStr}:dm`, JSON.stringify({s,e})); }catch(e){}
+        try{
+          const s = dmInput.selectionStart || 0;
+          const e = dmInput.selectionEnd || 0;
+          localStorage.setItem(`caret:${(state.user?.uuid)||'anon'}:${selectedRoomId}:dm`, JSON.stringify({ s, e }));
+        }catch(e){}
       };
-      dmTa.addEventListener('input', saveCaret);
-      dmTa.addEventListener('keyup', saveCaret);
-      dmTa.addEventListener('mouseup', saveCaret);
-      dmTa.addEventListener('click', saveCaret);
-      dmTa.addEventListener('select', saveCaret);
+      dmInput.addEventListener('input', saveCaret);
+      dmInput.addEventListener('keyup', saveCaret);
+      dmInput.addEventListener('mouseup', saveCaret);
+      dmInput.addEventListener('click', saveCaret);
+      dmInput.addEventListener('select', saveCaret);
     }catch(e){}
-    dmTa.addEventListener('input', ()=>{
-      emitTyping(dmKeyStr, 'dm');
+    dmInput.addEventListener('input', ()=>{
+      emitTyping(selectedRoomId, 'dm');
       syncDmImagePreview();
     });
-    dmTa.addEventListener('paste', async (ev)=>{
+    dmInput.addEventListener('paste', async (ev)=>{
       const files = Array.from(ev.clipboardData?.files || []).filter(file=> /^image\//.test(file.type || ''));
       if(!files.length) return;
       ev.preventDefault();
       for(const file of files){
-        await handleDmFileUpload(file, { roomIdOverride: dmKeyStr, chatEl: chat, textareaEl: dmTa });
+        await handleDmFileUpload(file, { roomIdOverride: selectedRoomId, chatEl: chat, textareaEl: dmInput });
       }
-    });
-    dmTa.addEventListener('keydown', async (ev)=>{
-      if(ev.key === 'Enter' && ev.shiftKey){ ev.preventDefault(); qs('#dm-send').click(); }
     });
     syncDmImagePreview();
   }

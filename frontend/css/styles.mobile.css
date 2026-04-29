@@ -24,6 +24,7 @@ body.mobile-app .mobile-panel-pane{flex:0 0 100%;min-width:100%;max-width:100%;h
 body.mobile-app .mobile-panel-pane > *{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
 body.mobile-app [data-mobile-panel="messages"][data-mobile-view="list"] .mobile-panel-track{transform:translateX(0)}
 body.mobile-app [data-mobile-panel="messages"][data-mobile-view="chat"] .mobile-panel-track{transform:translateX(-100%)}
+body.mobile-app [data-mobile-panel="messages"][data-mobile-view="members"] .mobile-panel-track{transform:translateX(-200%)}
 body.mobile-app [data-mobile-panel="rooms"][data-mobile-view="list"] .mobile-panel-track{transform:translateX(0)}
 body.mobile-app [data-mobile-panel="rooms"][data-mobile-view="chat"] .mobile-panel-track{transform:translateX(-100%)}
 body.mobile-app [data-mobile-panel="rooms"][data-mobile-view="members"] .mobile-panel-track{transform:translateX(-200%)}
@@ -42,7 +43,9 @@ body.mobile-app .image-link-preview-item{max-height:40vh}
 body.mobile-app .image-link-preview-item img{max-height:40vh}
 body.mobile-app .message .msg-action-panel{display:none !important}
 body.mobile-app .mobile-messages-list-pane{display:flex}
+body.mobile-app .mobile-messages-members-pane{display:flex}
 body.mobile-app .mobile-messages-list-pane .messages-side{width:100%;min-width:0;flex:1 1 auto;border-right-width:0}
+body.mobile-app .mobile-messages-members-pane .members-side{width:100%;min-width:0;flex:1 1 auto;border-right-width:0}
 body.mobile-app .mobile-messages-list-pane .messages-side .rooms-list,
 body.mobile-app .mobile-messages-list-pane .messages-side .friend,
 body.mobile-app .mobile-friends-layout .messages-side,
@@ -161,4 +164,5 @@ body.mobile-app .mobile-profile-friends-list .friend-status{display:block;min-wi
 body.mobile-app .message-action-modal{max-width:420px}
 body.mobile-app .message-action-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 body.mobile-app .message-action-list-btn{width:100%;text-align:left}
+body.mobile-app .group-chat-create-modal{min-width:0;width:min(100%,600px)}
 body.mobile-app textarea{font-size:16px}

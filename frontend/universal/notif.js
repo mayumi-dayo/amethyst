@@ -416,6 +416,8 @@ function isRoomNotificationSoundEnabled(notification){
 	try{
 		const settings = getRoomSettings(roomId);
 		if(settings && settings.notifySound === false) return false;
+		const desiredChannel = settings && typeof settings.notificationChannel === 'string' ? settings.notificationChannel.trim() : '';
+		if(desiredChannel && desiredChannel !== getNotificationChannel(notification)) return false;
 	}catch(e){}
 	return true;
 }
@@ -427,6 +429,8 @@ function isRoomBrowserNotificationEnabled(notification){
 	try{
 		const settings = getRoomSettings(roomId);
 		if(settings && settings.notifyBrowser === false) return false;
+		const desiredChannel = settings && typeof settings.notificationChannel === 'string' ? settings.notificationChannel.trim() : '';
+		if(desiredChannel && desiredChannel !== getNotificationChannel(notification)) return false;
 	}catch(e){}
 	return true;
 }
@@ -535,13 +539,22 @@ function isLikelyDmRoom(roomId){
 	return parts.length === 2 && Boolean(parts[0]) && Boolean(parts[1]);
 }
 
+function isMessagesUnreadRoom(roomId){
+	const { state } = getUniversalShared();
+	if(isLikelyDmRoom(roomId)) return true;
+	const groupChatMap = state && state._groupChatRoomIds && typeof state._groupChatRoomIds === 'object'
+		? state._groupChatRoomIds
+		: null;
+	return !!(groupChatMap && groupChatMap[roomId]);
+}
+
 export function updateRoomsAndMessagesTopbarIndicators(){
 	const { state } = getUniversalShared();
 	let hasRoomUnread = false;
 	let hasDmUnread = false;
 	Object.entries(state.unread || {}).forEach(([roomId, count])=>{
 		if(!count || count <= 0) return;
-		if(isLikelyDmRoom(roomId)) hasDmUnread = true;
+		if(isMessagesUnreadRoom(roomId)) hasDmUnread = true;
 		else hasRoomUnread = true;
 	});
 	setTopbarButtonHighlight('rooms', hasRoomUnread);

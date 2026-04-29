@@ -428,6 +428,14 @@ function syncRoomAdminState(room){
   ensureRoomAdminAssignments(room);
 }
 
+function removeRoomArtifacts(db, roomId){
+  if(!db || !roomId) return;
+  db.messages = Array.isArray(db.messages) ? db.messages.filter(m=>m.roomId !== roomId) : [];
+  db.roomInvites = Array.isArray(db.roomInvites) ? db.roomInvites.filter(i=>i.roomId !== roomId) : [];
+  db.roomPrefs = Array.isArray(db.roomPrefs) ? db.roomPrefs.filter(pref=>pref.roomId !== roomId) : [];
+  db.rooms = Array.isArray(db.rooms) ? db.rooms.filter(r=>r.id !== roomId) : [];
+}
+
 function normalizeDatabase(db){
   if(!db || typeof db !== 'object') return { updated: false };
   let updated = false;
@@ -611,6 +619,56 @@ function isDmRoomId(roomId, userId){
   return serverDmKey(parts[0], parts[1]) === roomId;
 }
 
+function isGroupChatRoomForUser(room, userId){
+  if(!room || !userId) return false;
+  if(isDmRoomId(room.id, userId)) return false;
+  const info = normalizeRoomChannels(room);
+  const channels = Array.from(info.byId.values());
+  if(channels.length !== 1) return false;
+  const channel = channels[0] || null;
+  if(!channel) return false;
+  if(channel.channel !== 'dm') return false;
+  if(String(channel.name || '').toLowerCase() !== 'dm') return false;
+  if(String(channel.type || 'text').toLowerCase() !== 'text') return false;
+  return Array.isArray(room.members) && room.members.includes(userId);
+}
+
+function getNotifiableRoomChannels(room){
+  if(!room) return [];
+  const info = normalizeRoomChannels(room);
+  const channels = Array.from(info.byId.values());
+  const textChannels = channels.filter(channel => String(channel?.type || 'text').toLowerCase() !== 'voice');
+  return textChannels.length ? textChannels : channels;
+}
+
+function getDefaultNotificationChannelForRoom(roomOrRoomId, userId=null){
+  if(typeof roomOrRoomId === 'string'){
+    return (userId && isDmRoomId(roomOrRoomId, userId)) ? 'dm' : '';
+  }
+  const channels = getNotifiableRoomChannels(roomOrRoomId);
+  return channels[0]?.channel || '';
+}
+
+function getRoomSystemNotificationChannel(roomOrRoomId, userId=null){
+  if(roomOrRoomId && typeof roomOrRoomId === 'object'){
+    const configured = normalizeRoomNotificationChannel(roomOrRoomId, roomOrRoomId.notificationChannel, userId);
+    if(configured) return configured;
+  }
+  return getDefaultNotificationChannelForRoom(roomOrRoomId, userId);
+}
+
+function normalizeRoomNotificationChannel(roomOrRoomId, requestedChannel, userId=null){
+  if(roomOrRoomId && typeof roomOrRoomId === 'object'){
+    const channels = getNotifiableRoomChannels(roomOrRoomId);
+    const candidate = typeof requestedChannel === 'string' ? requestedChannel.trim() : '';
+    if(candidate){
+      const match = channels.find(channel => channel.channel === candidate || channel.name === candidate);
+      if(match) return match.channel;
+    }
+  }
+  return getDefaultNotificationChannelForRoom(roomOrRoomId, userId);
+}
+
 function createMessageRecord({ roomId, channel, text, attachments, replyTo, author }){
   const now = Date.now();
   return {
@@ -629,6 +687,23 @@ function createMessageRecord({ roomId, channel, text, attachments, replyTo, auth
     deletedBy: null,
     deletedTs: null
   };
+}
+
+function createMembershipSystemMessage(db, room, memberId, systemType){
+  if(!db || !room || !memberId || !systemType) return null;
+  const channel = getRoomSystemNotificationChannel(room, memberId) || 'dm';
+  if(!channel) return null;
+  const message = createMessageRecord({
+    roomId: room.id,
+    channel,
+    text: '',
+    attachments: [],
+    replyTo: null,
+    author: memberId
+  });
+  message.systemType = systemType;
+  db.messages.push(message);
+  return message;
 }
 
 function collectRecentMessages(db, roomIds, limitPerRoom = DEFAULT_HISTORY_LIMIT){
@@ -1315,6 +1390,7 @@ function sendNotificationToUser(user, type, data){
 
 function notifyUsersOfMessage(db, msg, authorId){
   if(!db || !msg || !msg.roomId) return;
+  if(msg.systemType) return;
   const recipients = resolveMessageRecipients(db, msg.roomId, authorId);
   if(!Array.isArray(recipients) || !recipients.length) return;
   const senderUser = getUserById(db, authorId);
@@ -1938,7 +2014,7 @@ app.post('/api/rooms', authMiddleware, (req,res)=>{
     admins: normalizedAdmins,
     icon: icon||null,
     background: background||null,
-    members: [req.userId],
+    members: normalizedAdmins.slice(),
     roles: [],
     roleAssignments: {},
     roleColors: {}
@@ -1996,7 +2072,21 @@ app.post('/api/room-invites/respond', authMiddleware, (req,res)=>{
   if(inv.to !== req.userId) return res.status(403).json({ error: 'not your invite' });
   if(accept){
     const room = db.rooms.find(r=>r.id===inv.roomId);
-    if(room){ room.members = room.members || []; if(!room.members.includes(req.userId)) room.members.push(req.userId); }
+    if(room){
+      room.members = room.members || [];
+      if(!room.members.includes(req.userId)){
+        room.members.push(req.userId);
+        const systemMessage = createMembershipSystemMessage(db, room, req.userId, 'member-joined');
+        db.roomInvites = db.roomInvites.filter(i=>i.id!==inviteId);
+        writeDB(db);
+        if(systemMessage){
+          const changedUsers = applyUnreadForMessage(db, systemMessage, req.userId);
+          try{ io && io.to(room.id).emit('message', systemMessage); }catch(e){}
+          emitUnreadSummaryToUsers(changedUsers, db);
+        }
+        return res.json({ ok:true });
+      }
+    }
   }
   db.roomInvites = db.roomInvites.filter(i=>i.id!==inviteId);
   writeDB(db);
@@ -2019,12 +2109,16 @@ app.post('/api/rooms/:id/update', authMiddleware, (req,res)=>{
   const db = readDB();
   const room = db.rooms.find(r=>r.id===req.params.id);
   if(!room) return res.status(404).json({ error:'room not found' });
-  if(!room.admins.includes(req.userId)) return res.status(403).json({ error:'not admin' });
+  const payloadKeys = Object.keys(req.body || {});
+  const groupMemberCanEditSharedSettings = isGroupChatRoomForUser(room, req.userId)
+    && payloadKeys.length > 0
+    && payloadKeys.every(key => ['name', 'icon', 'background', 'banner'].includes(key));
+  if(!room.admins.includes(req.userId) && !groupMemberCanEditSharedSettings) return res.status(403).json({ error:'not admin' });
   if(!Array.isArray(room.roles)) room.roles = [];
   ensureRoomHasAdminRole(room);
   if(!room.roleColors || typeof room.roleColors !== 'object') room.roleColors = {};
   if(!room.roleAssignments || typeof room.roleAssignments !== 'object') room.roleAssignments = {};
-  const { name, channels, admins, icon, members, banner, roles, roleAssignments, roleColors } = req.body;
+  const { name, channels, admins, icon, members, banner, roles, roleAssignments, roleColors, notificationChannel } = req.body;
   if(name!==undefined) room.name = name;
   if(channels!==undefined) room.channels = sanitizeIncomingChannels(channels, room.channels);
   if(admins!==undefined){
@@ -2036,6 +2130,9 @@ app.post('/api/rooms/:id/update', authMiddleware, (req,res)=>{
   }
   if(icon!==undefined) room.icon = icon;
   if(Object.prototype.hasOwnProperty.call(req.body, 'background')) room.background = req.body.background || null;
+  if(Object.prototype.hasOwnProperty.call(req.body, 'notificationChannel')){
+    room.notificationChannel = normalizeRoomNotificationChannel(room, notificationChannel, req.userId);
+  }
   // persist banner URL when provided by admin
   if(banner!==undefined) room.banner = banner;
   // allow admins to update room membership (used for kicking users)
@@ -2089,9 +2186,48 @@ app.post('/api/rooms/:id/update', authMiddleware, (req,res)=>{
       if(!memberSet.has(memberId)) delete room.roleAssignments[memberId];
     });
   }
+  if(Array.isArray(channels)){
+    room.notificationChannel = normalizeRoomNotificationChannel(room, room.notificationChannel, req.userId);
+    const prefs = Array.isArray(db.roomPrefs) ? db.roomPrefs : [];
+    prefs.forEach(pref=>{
+      if(!pref || pref.roomId !== room.id) return;
+      pref.notificationChannel = normalizeRoomNotificationChannel(room, pref.notificationChannel, pref.userId);
+    });
+  }
   syncRoomAdminState(room);
   writeDB(db);
   res.json({ room });
+});
+
+app.post('/api/rooms/:id/leave', authMiddleware, (req,res)=>{
+  const db = readDB();
+  const room = db.rooms.find(r=>r.id===req.params.id);
+  if(!room) return res.status(404).json({ error:'room not found' });
+  room.members = Array.isArray(room.members) ? room.members : [];
+  room.admins = Array.isArray(room.admins) ? room.admins : [];
+  if(!room.members.includes(req.userId)) return res.status(403).json({ error:'not a member' });
+  const isGroupChat = isGroupChatRoomForUser(room, req.userId);
+  if(!isGroupChat && room.admins.includes(req.userId) && room.admins.length === 1){
+    return res.status(400).json({ error:'A room cannot be wtihout an owner. Please set another user as admin before leaving.' });
+  }
+  room.members = room.members.filter(memberId=>memberId !== req.userId);
+  room.admins = room.admins.filter(memberId=>memberId !== req.userId);
+  if(room.roleAssignments && typeof room.roleAssignments === 'object') delete room.roleAssignments[req.userId];
+  db.roomPrefs = Array.isArray(db.roomPrefs) ? db.roomPrefs.filter(pref=> !(pref.roomId === room.id && pref.userId === req.userId)) : [];
+  if(isGroupChat && room.members.length === 0){
+    removeRoomArtifacts(db, room.id);
+    writeDB(db);
+    return res.json({ ok:true, deleted:true, roomId: room.id });
+  }
+  const systemMessage = createMembershipSystemMessage(db, room, req.userId, 'member-left');
+  syncRoomAdminState(room);
+  writeDB(db);
+  if(systemMessage){
+    const changedUsers = applyUnreadForMessage(db, systemMessage, req.userId);
+    try{ io && io.to(room.id).emit('message', systemMessage); }catch(e){}
+    emitUnreadSummaryToUsers(changedUsers, db);
+  }
+  return res.json({ ok:true, deleted:false, room });
 });
 
 // Delete a room (admin only). Removes room, its messages, invites referencing it.
@@ -2100,12 +2236,7 @@ app.delete('/api/rooms/:id', authMiddleware, (req,res)=>{
   const room = db.rooms.find(r=>r.id===req.params.id);
   if(!room) return res.status(404).json({ error: 'room not found' });
   if(!room.admins.includes(req.userId)) return res.status(403).json({ error: 'not admin' });
-  // Remove messages for this room
-  db.messages = db.messages.filter(m=>m.roomId !== room.id);
-  // Remove invites for this room
-  db.roomInvites = db.roomInvites.filter(i=>i.roomId !== room.id);
-  // Remove the room itself
-  db.rooms = db.rooms.filter(r=>r.id !== room.id);
+  removeRoomArtifacts(db, room.id);
   writeDB(db);
   res.json({ ok:true });
 });
@@ -2530,13 +2661,15 @@ app.get('/api/room-settings/:id', authMiddleware, (req,res)=>{
     const db = readDB();
     const roomId = req.params.id;
     const list = db.roomPrefs || [];
+    const room = (db.rooms || []).find(r=>r.id===roomId) || null;
     const pref = list.find(p=>p.userId===req.userId && p.roomId===roomId) || null;
     const storedDisable = pref && typeof pref.disableBackgrounds !== 'undefined' ? !!pref.disableBackgrounds : null;
     const out = {
       notifySound: pref ? (pref.notifySound !== false) : true,
       notifyBrowser: pref ? (pref.notifyBrowser !== false) : true,
       customBackground: pref ? (pref.customBackground || '') : '',
-      disableBackgrounds: storedDisable !== null ? storedDisable : isDmRoomId(roomId, req.userId)
+      disableBackgrounds: storedDisable !== null ? storedDisable : isDmRoomId(roomId, req.userId),
+      notificationChannel: normalizeRoomNotificationChannel(room || roomId, pref ? pref.notificationChannel : '', req.userId)
     };
     return res.json({ settings: out });
   }catch(err){ return res.status(500).json({ error: 'failed' }); }
@@ -2544,10 +2677,11 @@ app.get('/api/room-settings/:id', authMiddleware, (req,res)=>{
 
 app.post('/api/room-settings/:id', authMiddleware, (req,res)=>{
   try{
-    const { notifySound, notifyBrowser, customBackground, disableBackgrounds } = req.body || {};
+    const { notifySound, notifyBrowser, customBackground, disableBackgrounds, notificationChannel } = req.body || {};
     const db = readDB();
     db.roomPrefs = db.roomPrefs || [];
     const roomId = req.params.id;
+    const room = (db.rooms || []).find(r=>r.id===roomId) || null;
     let pref = db.roomPrefs.find(p=>p.userId===req.userId && p.roomId===roomId);
     const boolWithDefault = (value, fallback=true)=> (typeof value === 'undefined' ? fallback : !!value);
     if(!pref){
@@ -2558,6 +2692,7 @@ app.post('/api/room-settings/:id', authMiddleware, (req,res)=>{
         notifyBrowser: boolWithDefault(notifyBrowser, true),
         customBackground: typeof customBackground === 'string' ? customBackground : '',
         disableBackgrounds: typeof disableBackgrounds === 'undefined' ? false : !!disableBackgrounds,
+        notificationChannel: normalizeRoomNotificationChannel(room || roomId, notificationChannel, req.userId),
         _notifyExplicit: (typeof notifySound !== 'undefined') || (typeof notifyBrowser !== 'undefined')
       };
       db.roomPrefs.push(pref);
@@ -2572,13 +2707,15 @@ app.post('/api/room-settings/:id', authMiddleware, (req,res)=>{
       }
       if(Object.prototype.hasOwnProperty.call(req.body, 'customBackground')) pref.customBackground = typeof customBackground === 'string' ? customBackground : (customBackground ? String(customBackground) : '');
       if(Object.prototype.hasOwnProperty.call(req.body, 'disableBackgrounds')) pref.disableBackgrounds = !!disableBackgrounds;
+      if(Object.prototype.hasOwnProperty.call(req.body, 'notificationChannel')) pref.notificationChannel = normalizeRoomNotificationChannel(room || roomId, notificationChannel, req.userId);
     }
     writeDB(db);
     return res.json({ ok:true, settings: {
       notifySound: pref.notifySound!==false,
       notifyBrowser: pref.notifyBrowser!==false,
       customBackground: pref.customBackground || '',
-      disableBackgrounds: !!pref.disableBackgrounds
+      disableBackgrounds: !!pref.disableBackgrounds,
+      notificationChannel: pref.notificationChannel || normalizeRoomNotificationChannel(room || roomId, '', req.userId)
     }});
   }catch(err){ return res.status(500).json({ error: 'failed' }); }
 });

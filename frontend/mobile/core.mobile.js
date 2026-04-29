@@ -344,7 +344,7 @@ function shouldHideMobileBottomBarForCurrentContext(){
     return mobileUiState.roomsView === 'chat' || mobileUiState.roomsView === 'members';
   }
   if(route === 'messages'){
-    return mobileUiState.messagesView === 'chat';
+    return mobileUiState.messagesView === 'chat' || mobileUiState.messagesView === 'members';
   }
   if(route.startsWith('user-')){
     let backTo = '';
@@ -353,7 +353,7 @@ function shouldHideMobileBottomBarForCurrentContext(){
       return mobileUiState.roomsView === 'chat' || mobileUiState.roomsView === 'members';
     }
     if(backTo === '#messages'){
-      return mobileUiState.messagesView === 'chat';
+      return mobileUiState.messagesView === 'chat' || mobileUiState.messagesView === 'members';
     }
   }
   return false;
@@ -2204,18 +2204,14 @@ function connectSocket(){
           }
 
           const friendsRes = await api('/friends', 'GET');
-          const dmContacts = getDmConversationUuids(friendsRes.friends || []);
-          for(const friendUuid of dmContacts){
-            if(friendUuid && state.user?.uuid){
-              const dmRoomId = dmKey(state.user.uuid, friendUuid);
-              if(dmRoomId){
-                if(dmRoomId !== state.activeRoomId){
-                  try{ socket.emit('join', dmRoomId); }catch(e){}
-                }
-                if(!state._roomSettingsSynced[dmRoomId]){
-                  try{ await fetchRoomSettingsFromServer(dmRoomId); }catch(e){}
-                }
-              }
+          const dmRoomIds = getDmConversationUuids(friendsRes.friends || [], allRooms);
+          for(const dmRoomId of dmRoomIds){
+            if(!dmRoomId) continue;
+            if(dmRoomId !== state.activeRoomId){
+              try{ socket.emit('join', dmRoomId); }catch(e){}
+            }
+            if(!state._roomSettingsSynced[dmRoomId]){
+              try{ await fetchRoomSettingsFromServer(dmRoomId); }catch(e){}
             }
           }
         }catch(e){
@@ -2719,6 +2715,15 @@ async function renderRoomSettings(el){
   const adminSearchEmpty = escapeHtml(t('members_search_empty') || 'No members match your search');
   const adminSearchValue = escapeHtmlAttr(state.adminMembersSearchQuery || '');
   const adminSearchDisabled = members.length ? '' : ' disabled';
+  try{ await fetchRoomSettingsFromServer(roomId); }catch(e){}
+  const settings = getRoomSettings(roomId) || { notifySound: true, notifyBrowser: true, notificationChannel: '' };
+  const roomSettingsHeader = `${t('room_settings')} — ${roomName}`;
+  const notificationChannelOptions = channelRecords
+    .filter(record => record && record.type !== 'voice')
+    .map(record => `<option value="${escapeHtmlAttr(record.id)}">${escapeHtml(record.name)}</option>`)
+    .join('');
+  const defaultNotificationChannel = (channelRecords.find(record => record && record.type !== 'voice') || channelRecords[0] || {}).id || '';
+  const selectedNotificationChannel = roomObj?.notificationChannel || settings.notificationChannel || defaultNotificationChannel;
   const adminPanels = !isAdmin ? '' : `
       <div id="panel-room-admin" class="window room-admin-panel">
         <h3 style="margin:0 0 8px 0">${t('room_admin')}</h3>
@@ -2759,6 +2764,11 @@ async function renderRoomSettings(el){
       </div>
         <div id="panel-room-channels" class="window room-admin-panel room-admin-split">
         <h3 style="margin:0 0 8px 0">${t('channels_label') || 'Channels'}</h3>
+          <div style="margin:0 0 12px 0;display:flex;align-items:center;gap:8px">
+            <label for="room-notification-channel" style="min-width:140px">${escapeHtml(t('notification_channel') || 'Notification channel')}</label>
+            <select id="room-notification-channel" class="amethyst-input" style="flex:1">${notificationChannelOptions}</select>
+            <button id="save-room-notification-channel" class="btn btn-save">${escapeHtml(t('save') || 'Save')}</button>
+          </div>
           <div class="room-admin-split-columns">
             <div class="room-admin-primary">
               <div class="room-channel-add">
@@ -2795,10 +2805,6 @@ async function renderRoomSettings(el){
         <div id="admin-member-empty" class="room-member-empty" style="display:none">${adminSearchEmpty}</div>
       </div>
   `;
-  // sync latest per-room settings from server before rendering checkboxes
-  try{ await fetchRoomSettingsFromServer(roomId); }catch(e){}
-  const settings = getRoomSettings(roomId) || { notifySound: true, notifyBrowser: true };
-  const roomSettingsHeader = `${t('room_settings')} — ${roomName}`;
   const generalPanel = `
     <div id="panel-room-general" class="window room-settings-panel">
       <h3>${escapeHtml(t('notifications')||'Notifications')}</h3>
@@ -2820,6 +2826,13 @@ async function renderRoomSettings(el){
   <div style="margin-top:8px">${renderToggleButton('room-theme-enable', t('enable_room_background')||'Enable room background', settings.disableBackgrounds!==true)}</div>
     </div>
   `;
+  const leavePanel = `
+    <div id="panel-room-leave" class="window room-settings-panel">
+      <h3>${escapeHtml(t('leave_room') || 'Leave room')}</h3>
+      <p class="muted">${escapeHtml(t('leave_room_warning') || 'You will stop receiving messages and updates for this room.')}</p>
+      <div style="margin-top:8px"><button id="leave-room-btn" class="btn" style="background:#c33;color:#fff;border-color:#900">${escapeHtml(t('leave_room') || 'Leave room')}</button></div>
+    </div>
+  `;
   const navItems = [];
   navItems.push({ id: 'panel-room-general', label: t('notifications') || 'Notifications' });
   navItems.push({ id: 'panel-room-theme', label: t('theme_personal') || 'Theme (personal)' });
@@ -2829,6 +2842,7 @@ async function renderRoomSettings(el){
     navItems.push({ id: 'panel-room-roles', label: t('roles_label') || 'Roles' });
     navItems.push({ id: 'panel-room-members', label: t('members_label') || 'Members' });
   }
+  navItems.push({ id: 'panel-room-leave', label: t('leave_room') || 'Leave room' });
   const navButtons = navItems.map(item=>`<button class="btn room-settings-nav-btn" data-target="${item.id}">${escapeHtml(item.label)}</button>`).join('');
   const activeRoomSettingsTarget = navItems.some(item=> item.id === mobileUiState.roomSettingsTarget) ? mobileUiState.roomSettingsTarget : navItems[0].id;
   mobileUiState.roomSettingsTarget = activeRoomSettingsTarget;
@@ -2860,6 +2874,7 @@ async function renderRoomSettings(el){
               ${generalPanel}
               ${themePanel}
               ${adminPanels || ''}
+              ${leavePanel}
             </div>
           </div>
         </div>
@@ -2898,6 +2913,24 @@ async function renderRoomSettings(el){
     const vBrowser = getToggleState('room-notify-browser');
     setRoomSettings(roomId, { notifySound: vSound, notifyBrowser: vBrowser });
   alert(t('saved') || 'Saved');
+  });
+  qs('#leave-room-btn')?.addEventListener('click', async ()=>{
+    const ownerError = t('room_owner_required_before_leave') || 'A room cannot be wtihout an owner. Please set another user as admin before leaving.';
+    if(isAdmin && Array.isArray(roomObj?.admins) && roomObj.admins.length === 1 && roomObj.admins.includes(state.user.uuid)){
+      alert(ownerError);
+      return;
+    }
+    if(!confirm(t('confirm_leave_room') || 'Leave this room?')) return;
+    try{
+      await api('/rooms/' + encodeURIComponent(roomId) + '/leave', 'POST', {});
+      try{
+        state.messages = (state.messages||[]).filter(m=>m.roomId !== roomId);
+        rebuildDmLastActivity();
+        if(state.activeRoomId === roomId){ state.activeRoomId = null; state.activeChannel = null; }
+      }catch(e){}
+      location.hash = '#rooms';
+      renderRoute();
+    }catch(e){ alert(e?.error || ownerError); }
   });
   const themePreview = qs('#room-theme-preview');
   const themeInput = qs('#room-theme-input');
@@ -2947,6 +2980,8 @@ async function renderRoomSettings(el){
         if(updatedRoom){
           const normalized = updateSingleRoomChannelCache(updatedRoom);
           updateSingleRoomRoleCache(updatedRoom);
+          const notifiableChannels = normalized.filter(ch=> ch && ch.type !== 'voice');
+          const fallbackNotificationChannel = (notifiableChannels[0] || normalized[0] || {}).id || '';
           roleColors = (updatedRoom.roleColors && typeof updatedRoom.roleColors === 'object') ? Object.assign({}, updatedRoom.roleColors) : {};
           Object.keys(roleColors).forEach(roleName=>{ if(!(Array.isArray(updatedRoom.roles) && updatedRoom.roles.includes(roleName))) delete roleColors[roleName]; });
           if(selectChannelId !== null && selectChannelId !== undefined){
@@ -2980,6 +3015,13 @@ async function renderRoomSettings(el){
             }else{
               state.activeChannel = null;
             }
+          }
+          const currentNotificationChannel = settings.notificationChannel || '';
+          const resolvedNotificationChannel = currentNotificationChannel ? resolveChannelId(roomId, currentNotificationChannel) : '';
+          const nextNotificationChannel = resolvedNotificationChannel || fallbackNotificationChannel;
+          if(nextNotificationChannel !== currentNotificationChannel){
+            settings.notificationChannel = nextNotificationChannel;
+            setRoomSettings(roomId, { notificationChannel: nextNotificationChannel });
           }
         }
         if(successMessage) alert(successMessage);
@@ -3098,8 +3140,17 @@ async function renderRoomSettings(el){
     const channelAddVoiceBtn = qs('#admin-channel-add-voice');
     const channelListEl = qs('#admin-channel-list');
     const channelDetailEl = qs('#admin-channel-detail');
+    const roomNotificationChannelSelect = qs('#room-notification-channel');
+    const saveRoomNotificationChannelBtn = qs('#save-room-notification-channel');
     let channelOrderSaving = false;
     let currentSelectedChannel = selectedChannelId || '';
+    if(roomNotificationChannelSelect && selectedNotificationChannel) roomNotificationChannelSelect.value = selectedNotificationChannel;
+    saveRoomNotificationChannelBtn?.addEventListener('click', async ()=>{
+      const notificationChannel = roomNotificationChannelSelect?.value || defaultNotificationChannel;
+      await applyRoomUpdate({ notificationChannel });
+      setRoomSettings(roomId, { notificationChannel });
+      settings.notificationChannel = notificationChannel;
+    });
     const updateChannelSelectionClasses = (active)=>{
       if(!channelListEl) return;
       qsa('.room-channel-item', channelListEl).forEach(item=>{
@@ -3620,32 +3671,80 @@ async function renderRoomSettings(el){
 
 async function renderDMSettings(el){
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
-  const targetUuid = state.dmSettingsTarget || (function(){ try{ return sessionStorage.getItem('dmSettingsTarget'); }catch(e){ return null; } })();
-  if(!targetUuid){
+  const targetRoomId = state.dmSettingsTarget || (function(){ try{ return sessionStorage.getItem('dmSettingsTarget'); }catch(e){ return null; } })();
+  if(!targetRoomId){
     el.innerHTML = `<div class="window"><p>${t('select_friend')}</p><div style="margin-top:8px"><button id="dm-settings-back" class="btn">${t('back')}</button></div></div>`;
     qs('#dm-settings-back')?.addEventListener('click', ()=>{ location.hash = '#messages'; renderRoute(); });
     return;
   }
-  const dmRoomId = dmKey(state.user.uuid, targetUuid);
-  if(!dmRoomId){
-    el.innerHTML = `<div class="window"><p>${t('messages')}</p><div style="margin-top:8px"><button id="dm-settings-back" class="btn">${t('back')}</button></div></div>`;
-    qs('#dm-settings-back')?.addEventListener('click', ()=>{ location.hash = '#messages'; renderRoute(); });
-    return;
+  state.activeRoomId = targetRoomId;
+  try{ await fetchRoomSettingsFromServer(targetRoomId); }catch(e){}
+  const settings = getRoomSettings(targetRoomId);
+  let roomObj = null;
+  try{
+    const roomsRes = await api('/rooms','GET');
+    roomObj = (roomsRes.rooms || []).find(room=> room.id === targetRoomId) || null;
+  }catch(e){}
+  const directTargetUuid = isDMRoomId(targetRoomId) ? (targetRoomId.split(':').find(part=> part !== state.user?.uuid) || null) : null;
+  let directTargetUser = null;
+  let headerLabel = targetRoomId;
+  let themePreviewSrc = settings.customBackground || roomObj?.background || roomObj?.banner || roomObj?.icon || '/import/defaultRoomBanner.jpg';
+  let themePreviewFallback = themePreviewSrc;
+  if(directTargetUuid){
+    try{ directTargetUser = await getUser(directTargetUuid); }catch(e){ directTargetUser = { uuid: directTargetUuid, name: directTargetUuid, profile: {} }; }
+    headerLabel = directTargetUser?.name || directTargetUser?.uuid || directTargetUuid;
+    themePreviewSrc = settings.customBackground || directTargetUser?.profile?.banner || '/import/defaultRoomBanner.jpg';
+    themePreviewFallback = directTargetUser?.profile?.banner || '/import/defaultRoomBanner.jpg';
+  }else if(roomObj && roomObj.name){
+    headerLabel = roomObj.name;
   }
-  state.activeRoomId = dmRoomId;
-  try{ await fetchRoomSettingsFromServer(dmRoomId); }catch(e){}
-  const settings = getRoomSettings(dmRoomId);
-  let friend = null;
-  try{ friend = await getUser(targetUuid); }catch(e){ friend = { uuid: targetUuid, name: targetUuid, profile: {} }; }
-  const friendName = escapeHtml(friend?.name || friend?.uuid || targetUuid);
-  const headerTitle = `${t('messages')} — ${friendName}`;
-  const themePreviewSrc = settings.customBackground || friend?.profile?.banner || '/import/defaultRoomBanner.jpg';
-  const navItems = [
-    { id: 'panel-dm-theme', label: t('theme_personal') || 'Theme (personal)' }
-  ];
+  const isGroupConversation = !!(!directTargetUuid
+    && roomObj
+    && Array.isArray(roomObj.members)
+    && roomObj.members.includes(state.user?.uuid)
+    && Array.isArray(roomObj.channels)
+    && roomObj.channels.length === 1
+    && String(roomObj.channels[0]?.name || roomObj.channels[0]?.channel || '').toLowerCase() === 'dm');
+  const headerTitle = `${t('messages')} — ${escapeHtml(headerLabel)}`;
+  const notificationIcon = directTargetUser?.profile?.photo || roomObj?.icon || themePreviewFallback || '/import/defaultRoomBanner.jpg';
+  const navItems = [];
+  if(isGroupConversation) navItems.push({ id: 'panel-dm-notifications', label: t('notifications') || 'Notifications' });
+  if(isGroupConversation) navItems.push({ id: 'panel-dm-customize', label: t('customize_chat') || 'Customise chat' });
+  navItems.push({ id: 'panel-dm-theme', label: t('theme_personal') || 'Theme (personal)' });
+  if(isGroupConversation) navItems.push({ id: 'panel-dm-leave', label: t('leave_group_chat') || 'Leave group chat' });
   const navButtons = navItems.map(item=>`<button class="btn room-settings-nav-btn" data-target="${item.id}">${escapeHtml(item.label)}</button>`).join('');
   const activeDmSettingsTarget = navItems.some(item=> item.id === mobileUiState.dmSettingsTarget) ? mobileUiState.dmSettingsTarget : navItems[0].id;
   mobileUiState.dmSettingsTarget = activeDmSettingsTarget;
+  const notificationPanel = isGroupConversation ? `
+    <div id="panel-dm-notifications" class="window room-settings-panel">
+      <h3>${escapeHtml(t('notifications') || 'Notifications')}</h3>
+      <div style="margin-top:8px">${renderToggleButton('dm-notify-sound', t('play_sound_room') || 'Play notification sound for this chat', !!settings.notifySound)}</div>
+      <div style="margin-top:4px">${renderToggleButton('dm-notify-browser', t('banner_notifications_room') || 'Banner notifications for this chat', settings.notifyBrowser !== false)}</div>
+      <div style="margin-top:8px"><button id="dm-play-sample" class="btn">${t('play_sample')}</button> <button id="dm-save-notifications" class="btn btn-save">${t('save') || 'Save'}</button></div>
+    </div>
+  ` : '';
+  const sharedIconSrc = roomObj?.icon || '/import/defaultProfile.jpg';
+  const sharedBackgroundSrc = roomObj?.background || '/import/defaultRoomBanner.jpg';
+  const groupCustomizePanel = isGroupConversation ? `
+    <div id="panel-dm-customize" class="window room-settings-panel">
+      <h3>${escapeHtml(t('customize_chat') || 'Customise chat')}</h3>
+      <label style="display:block;margin-top:8px" for="dm-group-name">${escapeHtml(t('group_name') || 'Group chat name')}</label>
+      <input id="dm-group-name" class="amethyst-input" type="text" value="${escapeHtml(roomObj?.name || '')}" placeholder="${escapeHtml(t('group_name') || 'Group chat name')}" style="margin-top:4px;width:100%" />
+      <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
+        <img id="dm-group-icon-preview" src="${sharedIconSrc}" style="width:64px;height:64px;object-fit:cover;border:1px solid #ccc"/>
+        <input id="dm-group-icon-input" type="file" accept="image/*" style="display:none"/>
+        <button id="dm-group-icon-btn" class="btn">${t('change_icon') || 'Change icon'}</button>
+        <button id="dm-group-icon-clear" class="btn">${t('clear_icon') || 'Clear icon'}</button>
+      </div>
+      <div style="margin-top:12px;display:flex;align-items:center;gap:8px">
+        <img id="dm-group-background-preview" src="${sharedBackgroundSrc}" style="height:64px;flex:1;object-fit:cover;border:1px solid #ccc"/>
+        <input id="dm-group-background-input" type="file" accept="image/*" style="display:none"/>
+        <button id="dm-group-background-btn" class="btn">${t('change_background') || 'Change background'}</button>
+        <button id="dm-group-background-clear" class="btn">${t('clear_background') || 'Clear background'}</button>
+      </div>
+      <p class="muted" style="margin-top:10px">${escapeHtml(t('group_chat_shared_background_note') || 'This background is shared with everyone in the group. Personal theme settings can still override or disable it for you.')}</p>
+    </div>
+  ` : '';
   const themePanel = `
     <div id="panel-dm-theme" class="window room-settings-panel">
       <h3>${t('theme_personal') || 'Theme (personal)'}</h3>
@@ -3658,6 +3757,13 @@ async function renderDMSettings(el){
   <div style="margin-top:8px">${renderToggleButton('dm-theme-enable', t('enable_chat_background') || 'Enable chat background', !settings.disableBackgrounds)}</div>
     </div>
   `;
+  const leaveGroupPanel = isGroupConversation ? `
+    <div id="panel-dm-leave" class="window room-settings-panel">
+      <h3>${escapeHtml(t('leave_group_chat') || 'Leave group chat')}</h3>
+      <p class="muted">${escapeHtml(t('leave_group_chat_warning') || 'You will stop receiving messages and updates for this group chat.')}</p>
+      <div style="margin-top:8px"><button id="dm-leave-group-btn" class="btn" style="background:#c33;color:#fff;border-color:#900">${escapeHtml(t('leave_group_chat') || 'Leave group chat')}</button></div>
+    </div>
+  ` : '';
   el.innerHTML = `
     <div class="room-settings-layout mobile-settings-layout" data-mobile-panel="dm-settings" data-mobile-view="${mobileUiState.dmSettingsView}">
       <div class="mobile-panel-track">
@@ -3683,7 +3789,10 @@ async function renderDMSettings(el){
               </div>
             </div>
             <div class="mobile-settings-panel-host mobile-dm-settings-panel-host">
+              ${notificationPanel}
+              ${groupCustomizePanel}
               ${themePanel}
+              ${leaveGroupPanel}
             </div>
           </div>
         </div>
@@ -3702,12 +3811,43 @@ async function renderDMSettings(el){
     });
   });
   qs('#mobile-dm-settings-back')?.addEventListener('click', ()=>{ setMobileDmSettingsView('list'); });
+  qs('#dm-play-sample')?.addEventListener('click', async ()=>{
+    try{
+      try{ await playNotificationSound().catch(()=>{}); }catch(e){}
+      if(typeof Notification !== 'undefined'){
+        try{
+          if(Notification.permission === 'granted'){
+            new Notification(t('play_sample') || 'Test notification', { body: t('notification_test_body') || 'This is a test notification', icon: notificationIcon });
+          }else if(Notification.permission !== 'denied'){
+            const perm = await Notification.requestPermission();
+            if(perm === 'granted'){
+              new Notification(t('play_sample') || 'Test notification', { body: t('notification_test_body') || 'This is a test notification', icon: notificationIcon });
+            }else{
+              try{ alert(t('notification_permission_denied') || 'Notification permission denied'); }catch(e){}
+            }
+          }else{
+            try{ alert(t('notification_permission_denied') || 'Notification permission denied'); }catch(e){}
+          }
+        }catch(e){}
+      }else{
+        try{ alert(t('notifications_not_supported') || 'Notifications not supported in this browser'); }catch(e){}
+      }
+    }catch(e){}
+  });
+  qs('#dm-save-notifications')?.addEventListener('click', ()=>{
+    const notifySound = getToggleState('dm-notify-sound');
+    const notifyBrowser = getToggleState('dm-notify-browser');
+    setRoomSettings(targetRoomId, { notifySound, notifyBrowser });
+    settings.notifySound = notifySound;
+    settings.notifyBrowser = notifyBrowser;
+    alert(t('saved') || 'Saved');
+  });
   const preview = qs('#dm-theme-preview');
   const input = qs('#dm-theme-input');
   const btn = qs('#dm-theme-btn');
   const clearBtn = qs('#dm-theme-clear');
   const updatePreview = (url)=>{
-    if(preview) preview.src = url || friend?.profile?.banner || '/import/defaultRoomBanner.jpg';
+    if(preview) preview.src = url || themePreviewFallback;
   };
   btn?.addEventListener('click', ()=> input?.click());
   input?.addEventListener('change', async (ev)=>{
@@ -3716,7 +3856,7 @@ async function renderDMSettings(el){
     try{
       const uploaded = await uploadFile(file);
       if(uploaded && uploaded.url){
-        setRoomSettings(dmRoomId, { customBackground: uploaded.url });
+        setRoomSettings(targetRoomId, { customBackground: uploaded.url });
         updatePreview(uploaded.url);
         input.value = '';
         settings.customBackground = uploaded.url;
@@ -3724,23 +3864,153 @@ async function renderDMSettings(el){
     }catch(e){ console.error('DM theme upload failed', e); }
   });
   clearBtn?.addEventListener('click', ()=>{
-    setRoomSettings(dmRoomId, { customBackground: '' });
-    updatePreview(friend?.profile?.banner || '/import/defaultRoomBanner.jpg');
+    setRoomSettings(targetRoomId, { customBackground: '' });
+    updatePreview(themePreviewFallback);
     if(input) input.value = '';
     settings.customBackground = '';
   });
   const applyPreviewForToggle = ()=>{
     if(settings.disableBackgrounds){ updatePreview(''); }
-    else { updatePreview(settings.customBackground || friend?.profile?.banner || '/import/defaultRoomBanner.jpg'); }
+    else { updatePreview(settings.customBackground || themePreviewFallback); }
   };
   applyPreviewForToggle();
   const dmThemeToggle = qs('#dm-theme-enable');
   dmThemeToggle?.addEventListener('togglechange', (ev)=>{
     const enabled = !!(ev.detail && ev.detail.value);
-    setRoomSettings(dmRoomId, { disableBackgrounds: !enabled });
+    setRoomSettings(targetRoomId, { disableBackgrounds: !enabled });
     settings.disableBackgrounds = !enabled;
     applyPreviewForToggle();
   });
+  qs('#dm-leave-group-btn')?.addEventListener('click', async ()=>{
+    if(!confirm(t('confirm_leave_group_chat') || 'Leave this group chat?')) return;
+    try{
+      await api('/rooms/' + encodeURIComponent(targetRoomId) + '/leave', 'POST', {});
+      try{
+        state.messages = (state.messages||[]).filter(m=>m.roomId !== targetRoomId);
+        if(state.activeRoomId === targetRoomId){ state.activeRoomId = null; state.activeChannel = null; }
+        state.dmSettingsTarget = null;
+        setRenderMessagesSelected(null);
+        try{ sessionStorage.removeItem('dmSettingsTarget'); }catch(e){}
+        rebuildDmLastActivity();
+      }catch(e){}
+      location.hash = '#messages';
+      renderRoute();
+    }catch(e){ alert(e?.error || (t('leave_group_chat_failed') || 'Failed to leave group chat')); }
+  });
+  if(isGroupConversation){
+    let pendingSharedIcon = roomObj?.icon || '';
+    let pendingSharedBackground = roomObj?.background || '';
+    const groupNameInput = qs('#dm-group-name');
+    const groupIconPreview = qs('#dm-group-icon-preview');
+    const groupIconInput = qs('#dm-group-icon-input');
+    const groupIconBtn = qs('#dm-group-icon-btn');
+    const groupIconClear = qs('#dm-group-icon-clear');
+    const groupBackgroundPreview = qs('#dm-group-background-preview');
+    const groupBackgroundInput = qs('#dm-group-background-input');
+    const groupBackgroundBtn = qs('#dm-group-background-btn');
+    const groupBackgroundClear = qs('#dm-group-background-clear');
+    const dmSettingsHeaderTitle = qs('.room-settings-nav .settings-panel-title');
+    const dmSettingsPanelTitle = qs('#mobile-dm-settings-panel-title');
+    let groupCustomizeSaveTimer = null;
+    let groupCustomizeSaveInFlight = false;
+    let queuedGroupCustomizePayload = null;
+    const updateGroupIconPreview = ()=>{
+      if(groupIconPreview) groupIconPreview.src = pendingSharedIcon || '/import/defaultProfile.jpg';
+    };
+    const updateGroupBackgroundPreview = ()=>{
+      if(groupBackgroundPreview) groupBackgroundPreview.src = pendingSharedBackground || '/import/defaultRoomBanner.jpg';
+    };
+    const updateGroupTitles = (name)=>{
+      const nextLabel = name || targetRoomId;
+      const titleText = `${t('messages')} — ${nextLabel}`;
+      if(dmSettingsHeaderTitle) dmSettingsHeaderTitle.textContent = titleText;
+      if(dmSettingsPanelTitle && mobileUiState.dmSettingsTarget === 'panel-dm-customize') dmSettingsPanelTitle.textContent = t('customize_chat') || 'Customise chat';
+    };
+    const persistGroupCustomize = async (payload)=>{
+      if(!payload || !Object.keys(payload).length) return;
+      if(groupCustomizeSaveInFlight){
+        queuedGroupCustomizePayload = Object.assign({}, queuedGroupCustomizePayload || {}, payload);
+        return;
+      }
+      groupCustomizeSaveInFlight = true;
+      try{
+        const response = await api(`/rooms/${encodeURIComponent(targetRoomId)}/update`, 'POST', payload);
+        if(response?.room) roomObj = response.room;
+        else roomObj = Object.assign({}, roomObj || {}, {
+          name: Object.prototype.hasOwnProperty.call(payload, 'name') ? payload.name : roomObj?.name,
+          icon: Object.prototype.hasOwnProperty.call(payload, 'icon') ? payload.icon : roomObj?.icon,
+          background: Object.prototype.hasOwnProperty.call(payload, 'background') ? payload.background : roomObj?.background
+        });
+        if(Object.prototype.hasOwnProperty.call(payload, 'name')) updateGroupTitles(roomObj?.name || '');
+      }catch(e){
+        alert(e?.error || t('update_failed') || 'Update failed');
+      }finally{
+        groupCustomizeSaveInFlight = false;
+        if(queuedGroupCustomizePayload && Object.keys(queuedGroupCustomizePayload).length){
+          const nextPayload = queuedGroupCustomizePayload;
+          queuedGroupCustomizePayload = null;
+          await persistGroupCustomize(nextPayload);
+        }
+      }
+    };
+    const queueGroupNameSave = ()=>{
+      if(groupCustomizeSaveTimer) clearTimeout(groupCustomizeSaveTimer);
+      groupCustomizeSaveTimer = setTimeout(()=>{
+        groupCustomizeSaveTimer = null;
+        const nextName = (groupNameInput?.value || '').trim();
+        if((roomObj?.name || '') === nextName) return;
+        persistGroupCustomize({ name: nextName || null });
+      }, 350);
+    };
+    groupIconBtn?.addEventListener('click', ()=> groupIconInput?.click());
+    groupBackgroundBtn?.addEventListener('click', ()=> groupBackgroundInput?.click());
+    groupNameInput?.addEventListener('input', queueGroupNameSave);
+    groupNameInput?.addEventListener('blur', ()=>{
+      if(groupCustomizeSaveTimer) clearTimeout(groupCustomizeSaveTimer);
+      groupCustomizeSaveTimer = null;
+      const nextName = (groupNameInput?.value || '').trim();
+      if((roomObj?.name || '') === nextName) return;
+      persistGroupCustomize({ name: nextName || null });
+    });
+    groupIconInput?.addEventListener('change', async (ev)=>{
+      const file = ev?.target?.files?.[0];
+      if(!file) return;
+      try{
+        const uploaded = await uploadFile(file);
+        if(uploaded?.url){
+          pendingSharedIcon = uploaded.url;
+          updateGroupIconPreview();
+          await persistGroupCustomize({ icon: pendingSharedIcon || null });
+        }
+      }catch(e){ console.error('DM group icon upload failed', e); }
+      if(groupIconInput) groupIconInput.value = '';
+    });
+    groupBackgroundInput?.addEventListener('change', async (ev)=>{
+      const file = ev?.target?.files?.[0];
+      if(!file) return;
+      try{
+        const uploaded = await uploadFile(file);
+        if(uploaded?.url){
+          pendingSharedBackground = uploaded.url;
+          updateGroupBackgroundPreview();
+          await persistGroupCustomize({ background: pendingSharedBackground || null });
+        }
+      }catch(e){ console.error('DM group background upload failed', e); }
+      if(groupBackgroundInput) groupBackgroundInput.value = '';
+    });
+    groupIconClear?.addEventListener('click', async ()=>{
+      pendingSharedIcon = '';
+      updateGroupIconPreview();
+      if(groupIconInput) groupIconInput.value = '';
+      await persistGroupCustomize({ icon: null });
+    });
+    groupBackgroundClear?.addEventListener('click', async ()=>{
+      pendingSharedBackground = '';
+      updateGroupBackgroundPreview();
+      if(groupBackgroundInput) groupBackgroundInput.value = '';
+      await persistGroupCustomize({ background: null });
+    });
+  }
 }
 
 function incrementPendingScroll(roomId){
@@ -3898,8 +4168,7 @@ function updateReplyPreviewUI(){
   }
   const dmPreviewEl = document.getElementById('dm-reply-preview');
   if(dmPreviewEl){
-    const selected = getRenderMessagesSelected();
-    const dmRoomId = (state.user && selected) ? dmKey(state.user.uuid, selected) : null;
+    const dmRoomId = getCurrentDmRoomId();
     const shouldShowDm = !!(preview && routeName === 'messages' && dmRoomId && preview.roomId === dmRoomId);
     renderReplyPreview(dmPreviewEl, shouldShowDm ? preview : null);
   }
@@ -3988,7 +4257,7 @@ function buildReplyLinkMarkup(msg){
 
 function shouldGroupMessages(prevMsg, nextMsg){
   if(!prevMsg || !nextMsg) return false;
-  if(prevMsg.deleted || nextMsg.deleted) return false;
+  if(prevMsg.deleted || nextMsg.deleted || prevMsg.systemType || nextMsg.systemType) return false;
   if(nextMsg.replyTo) return false;
   if(!prevMsg.author || !nextMsg.author) return false;
   if(prevMsg.author !== nextMsg.author) return false;
@@ -4031,15 +4300,23 @@ function buildMessageFragmentHtml(msg, user, opts={}){
   const rawDisplayName = (user && (user.name || user.uuid)) || msg.author || 'user';
   const displayName = escapeHtml(rawDisplayName);
   const timeStr = escapeHtml(formatTimestamp(msg.ts) || '');
-  if(msg.deleted){
-    const template = t('message_deleted_trace');
+  if(msg.deleted || msg.systemType){
+    const template = msg.systemType === 'member-joined'
+      ? (t('member_joined_trace') || '{sender} has joined!')
+      : msg.systemType === 'member-left'
+        ? (t('member_left_trace') || '{sender} has left.')
+        : t('message_deleted_trace');
     let traceText = '';
     if(template && template.includes('{sender}')){
       traceText = template.replace(/\{sender\}/g, rawDisplayName);
     }else if(template){
       traceText = `${rawDisplayName} ${template}`.trim();
     }else{
-      traceText = `${rawDisplayName} deleted a message`;
+      traceText = msg.systemType === 'member-joined'
+        ? `${rawDisplayName} has joined!`
+        : msg.systemType === 'member-left'
+          ? `${rawDisplayName} has left.`
+          : `${rawDisplayName} deleted a message`;
     }
     return `
       <div class="message message-fragment message-deleted" data-message-id="${safeId}" data-room-id="${safeRoom}">
@@ -4836,7 +5113,7 @@ async function renderUserProfile(el, userUuid, opts={}){
       profileActionBtn.addEventListener('click', async ()=>{
         if(isFriend){
           if(opts.popupMode && typeof opts.onBack === 'function') opts.onBack();
-          setRenderMessagesSelected(u.uuid);
+          setRenderMessagesSelected(dmKey(state.user.uuid, u.uuid));
           setMobileMessagesView('chat');
           location.hash = '#messages';
           renderRoute();

@@ -1,4 +1,5 @@
 import { getDesktopShared } from '/desktop/shared.desktop.js';
+import { isGroupChatRoom } from '/desktop/groupchat.desktop.js';
 
 const IMAGE_PREVIEW_EXT_RE = /\.(png|jpe?g|gif|webp|bmp|svg)(?:[?#][^\s)]*)?$/i;
 const IMAGE_PREVIEW_MARKDOWN_RE = /!\[[^\]]*\]\(([^)\s]+)\)/ig;
@@ -99,20 +100,26 @@ function updateSingleRoomChannelCache(room){
   if(!room || !room.id) return [];
   const normalized = normalizeChannelList(room.channels);
   if(!state._roomChannelCache) state._roomChannelCache = {};
+  if(!state._groupChatRoomIds) state._groupChatRoomIds = {};
   state._roomChannelCache[room.id] = normalized;
+  state._groupChatRoomIds[room.id] = !!isGroupChatRoom(room);
   return normalized;
 }
 
 export function updateRoomChannelCacheFromRooms(rooms){
   const { state } = getDesktopShared();
   if(!state._roomChannelCache) state._roomChannelCache = {};
+  if(!state._groupChatRoomIds) state._groupChatRoomIds = {};
   if(!Array.isArray(rooms)) return {};
   const nextMap = {};
+  const nextGroupChatMap = {};
   rooms.forEach(room => {
     if(!room || !room.id) return;
     nextMap[room.id] = normalizeChannelList(room.channels);
+    nextGroupChatMap[room.id] = !!isGroupChatRoom(room);
   });
   state._roomChannelCache = Object.assign({}, state._roomChannelCache, nextMap);
+  state._groupChatRoomIds = Object.assign({}, state._groupChatRoomIds, nextGroupChatMap);
   return nextMap;
 }
 
@@ -225,17 +232,18 @@ function roomSettingsKey(roomId){
 export function getRoomSettings(roomId){
   const { isDMRoomId } = getDesktopShared();
   const disableDefault = isDMRoomId(roomId);
-  if(!roomId) return { notifySound: true, notifyBrowser: true, customBackground: '', disableBackgrounds: disableDefault };
+  if(!roomId) return { notifySound: true, notifyBrowser: true, notificationChannel: '', customBackground: '', disableBackgrounds: disableDefault };
   try{
     const v = localStorage.getItem(roomSettingsKey(roomId));
-    if(!v) return { notifySound: true, notifyBrowser: true, customBackground: '', disableBackgrounds: disableDefault };
+    if(!v) return { notifySound: true, notifyBrowser: true, notificationChannel: '', customBackground: '', disableBackgrounds: disableDefault };
     const parsed = JSON.parse(v);
     if(typeof parsed.notifySound === 'undefined') parsed.notifySound = true;
     if(typeof parsed.notifyBrowser === 'undefined') parsed.notifyBrowser = true;
+    if(typeof parsed.notificationChannel === 'undefined') parsed.notificationChannel = '';
     if(typeof parsed.customBackground === 'undefined') parsed.customBackground = '';
     if(typeof parsed.disableBackgrounds === 'undefined') parsed.disableBackgrounds = disableDefault;
     return parsed;
-  }catch(e){ return { notifySound: true, notifyBrowser: true, customBackground: '', disableBackgrounds: disableDefault }; }
+  }catch(e){ return { notifySound: true, notifyBrowser: true, notificationChannel: '', customBackground: '', disableBackgrounds: disableDefault }; }
 }
 
 export async function fetchRoomSettingsFromServer(roomId){
@@ -422,7 +430,7 @@ export async function renderRoomsPage(el){
   const allRooms = r.rooms || [];
   updateRoomChannelCacheFromRooms(allRooms);
   updateRoomRoleCacheFromRooms(allRooms);
-  let rooms = allRooms.filter(room=> !isDMRoomId(room.id));
+  let rooms = allRooms.filter(room=> !isDMRoomId(room.id) && !isGroupChatRoom(room));
   if(state.activeRoomId && (isDMRoomId(state.activeRoomId) || !rooms.some(room=> room.id === state.activeRoomId))){
     state.activeRoomId = null;
   }

@@ -1,3 +1,5 @@
+import { setMobileMessagesView } from '/mobile/animationcontroller.mobile.js';
+
 const SWIPE_MIN_DISTANCE_PX = 60;
 const SWIPE_MAX_OFF_AXIS_PX = 50;
 const PROFILE_PULL_DISMISS_MIN_DISTANCE_PX = 70;
@@ -87,11 +89,13 @@ function triggerActiveRoomsChannel(){
 }
 
 function triggerCurrentMessagesChat(){
+	const selectedConversation = document.querySelector('.messages-side .friend.active[data-room-id]');
+	if(selectedConversation) return clickElement(selectedConversation);
 	const header = document.getElementById('dm-header');
-	const selectedUuid = header?.dataset?.uuid || '';
-	if(!selectedUuid) return false;
-	const selectedFriend = document.querySelector(`.messages-side .friend[data-uuid="${CSS.escape(selectedUuid)}"]`);
-	return clickElement(selectedFriend);
+	const selectedRoomId = header?.dataset?.roomId || '';
+	if(!selectedRoomId) return false;
+	const selectedItem = document.querySelector(`.messages-side .friend[data-room-id="${CSS.escape(selectedRoomId)}"]`);
+	return clickElement(selectedItem);
 }
 
 function handleMessagesSwipe(direction){
@@ -99,11 +103,19 @@ function handleMessagesSwipe(direction){
 	const root = getMessagesRoot();
 	if(!root) return false;
 	const view = root.dataset.mobileView || 'list';
+	const isGroupChat = !!document.querySelector('#dm-header.group-chat-header');
 	if(view === 'list' && direction === 'left'){
 		return triggerCurrentMessagesChat();
 	}
+	if(view === 'chat' && direction === 'left' && isGroupChat){
+		setMobileMessagesView('members');
+		return true;
+	}
 	if(view === 'chat' && direction === 'right'){
 		return clickElement(document.getElementById('dm-mobile-back'));
+	}
+	if(view === 'members' && direction === 'right'){
+		return clickElement(document.getElementById('dm-members-back'));
 	}
 	return false;
 }

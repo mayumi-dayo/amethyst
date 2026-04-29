@@ -279,7 +279,7 @@ export async function transitionMobileProfilePopupOutOfView(backdrop, popupWindo
 //MESSAGES SLIDING TRANSITIONS
 export function setMobileMessagesView(view){
 	const { mobileUiState, updateMobileBottomBarVisibility } = getAnimationControllerContext();
-	mobileUiState.messagesView = view === 'chat' ? 'chat' : 'list';
+	mobileUiState.messagesView = (view === 'chat' || view === 'members') ? view : 'list';
 	const root = document.querySelector('[data-mobile-panel="messages"]');
 	if(root) root.dataset.mobileView = mobileUiState.messagesView;
 	updateMobileBottomBarVisibility();
