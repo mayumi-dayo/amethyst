@@ -118,6 +118,8 @@ import {
   renderLoginView as renderLogin,
   renderRegisterView as renderRegister
 } from '/universal/auth.js';
+import { configureUniversalEula, renderEulaView as renderEula } from '/universal/eula.js';
+import { configureUniversalUpdateLog, renderUpdateLogView as renderUpdateLog } from '/universal/updatelog.js';
 import { initImageViewer } from '/universal/imageview.js';
 import { initVoice } from '/universal/voice.js';
 import {
@@ -385,7 +387,7 @@ function ensureMobileNavigationShell(){
     app.insertBefore(bottomBar, main.nextSibling);
   }
   const initialRoute = (location.hash || '#login').replace(/^#/, '') || 'login';
-  bottomBar.classList.toggle('hidden', !state.user || initialRoute === 'login' || initialRoute === 'register');
+  bottomBar.classList.toggle('hidden', !state.user || initialRoute === 'login' || initialRoute === 'register' || initialRoute === 'eula' || initialRoute === 'updatelog');
   const left = topbar.querySelector('.left');
   const center = document.getElementById('top-user-center');
   const speedDialBtn = document.getElementById('speed-dial-btn');
@@ -1194,6 +1196,8 @@ async function init(){
     hydrateRecentMessagesFromCache,
     requestBrowserNotificationPermissionOnLogin
   });
+  configureUniversalEula({ renderRoute });
+  configureUniversalUpdateLog({ renderRoute });
   ensureMobileViewportSync();
   ensureMobileNavigationShell();
   initMobileGestures();
@@ -2160,8 +2164,8 @@ async function renderRoute(){
   if(!isChatRoute) setActiveConversationFocus(null, null);
   // reset scroll classes before applying route-specific ones
   if(main){ main.classList.remove('myspace-view-scroll','myspace-edit-scroll'); }
-  // hide topbar on login/register pages
-  const hideTop = (route === 'login' || route === 'register');
+  // hide topbar on unauthenticated auth/legal pages
+  const hideTop = (route === 'login' || route === 'register' || route === 'eula' || route === 'updatelog');
   document.getElementById('topbar').classList.toggle('hidden', hideTop);
   const mobileBottomBar = document.getElementById('mobile-bottom-bar');
   if(mobileBottomBar) mobileBottomBar.classList.toggle('hidden', hideTop || !state.user);
@@ -2175,6 +2179,8 @@ async function renderRoute(){
 
   if(route === 'login') return renderLogin(main);
   if(route === 'register') return renderRegister(main);
+  if(route === 'eula') return renderEula(main);
+  if(route === 'updatelog') return renderUpdateLog(main);
 
   // require auth for main pages
   if(!state.user){

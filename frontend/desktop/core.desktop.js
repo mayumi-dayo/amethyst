@@ -104,6 +104,8 @@ import {
   renderLoginView as renderLogin,
   renderRegisterView as renderRegister
 } from '/universal/auth.js';
+import { configureUniversalEula, renderEulaView as renderEula } from '/universal/eula.js';
+import { configureUniversalUpdateLog, renderUpdateLogView as renderUpdateLog } from '/universal/updatelog.js';
 import { initImageViewer } from '/universal/imageview.js';
 import { initVoice } from '/universal/voice.js';
 import {
@@ -1003,6 +1005,8 @@ async function init(){
     hydrateRecentMessagesFromCache,
     requestBrowserNotificationPermissionOnLogin
   });
+  configureUniversalEula({ renderRoute });
+  configureUniversalUpdateLog({ renderRoute });
   // apply persisted theme early
   applyTheme(getTheme());
   applyCustomFontPreference(null);
@@ -1821,8 +1825,8 @@ async function renderRoute(){
   if(!isChatRoute) setActiveConversationFocus(null, null);
   // reset scroll classes before applying route-specific ones
   if(main){ main.classList.remove('myspace-view-scroll','myspace-edit-scroll'); }
-  // hide topbar on login/register pages
-  const hideTop = (route === 'login' || route === 'register');
+  // hide topbar on unauthenticated auth/legal pages
+  const hideTop = (route === 'login' || route === 'register' || route === 'eula' || route === 'updatelog');
   document.getElementById('topbar').classList.toggle('hidden', hideTop);
   // show language footer only on login/register pages
   const langFooter = document.getElementById('lang-select-footer');
@@ -1834,6 +1838,8 @@ async function renderRoute(){
 
   if(route === 'login') return renderLogin(main);
   if(route === 'register') return renderRegister(main);
+  if(route === 'eula') return renderEula(main);
+  if(route === 'updatelog') return renderUpdateLog(main);
 
   // require auth for main pages
   if(!state.user){

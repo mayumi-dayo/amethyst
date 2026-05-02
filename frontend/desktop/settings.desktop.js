@@ -61,6 +61,7 @@ export async function renderSettingsPage(el){
     { id: 'panel-customisation', label: t('customisation_panel') || 'Customisation' },
     { id: 'panel-misc', label: t('misc_panel') || 'Misc' },
     { id: 'panel-notifications', label: t('notifications') || 'Notifications' },
+    { id: 'panel-about', label: t('about') || 'About' },
     { id: 'panel-logout', label: t('logout') || 'Logout' }
   ];
   const navButtons = navItems.map(item=>`<button class="btn room-settings-nav-btn" data-target="${item.id}">${escapeHtml(item.label)}</button>`).join('');
@@ -144,6 +145,13 @@ export async function renderSettingsPage(el){
       <div style="margin-top:8px"><button id="logout-settings" class="btn btn-danger">${t('logout')}</button></div>
     </div>
   `;
+  const aboutPanel = `
+    <div id="panel-about" class="window room-settings-panel">
+      <h3>${escapeHtml(t('about') || 'About')}</h3>
+	      <div style="margin-top:8px"><button id="settings-open-eula" class="btn">${escapeHtml(t('terms_of_service_and_privacy_policy') || 'Terms of Service and Privacy Policy')}</button></div>
+      <div style="margin-top:8px"><button id="settings-open-updatelog" class="btn">update log</button></div>
+    </div>
+  `;
   el.innerHTML = `
     <div class="room-settings-layout">
       <div class="room-settings-nav">
@@ -158,6 +166,7 @@ export async function renderSettingsPage(el){
         ${customPanel}
         ${miscPanel}
         ${notificationsPanel}
+        ${aboutPanel}
         ${logoutPanel}
       </div>
     </div>
@@ -404,6 +413,16 @@ export async function renderSettingsPage(el){
     const lang = qs('#lang').value;
     getDesktopShared().setLang(lang);
     await persistSettingsPatch({ lang }, { reinitializeI18n: true });
+  });
+  qs('#settings-open-eula')?.addEventListener('click', ()=>{
+    try{ sessionStorage.setItem('about_back_route', '#settings'); }catch(e){}
+    location.hash = '#eula';
+    renderRoute();
+  });
+  qs('#settings-open-updatelog')?.addEventListener('click', ()=>{
+    try{ sessionStorage.setItem('about_back_route', '#settings'); }catch(e){}
+    location.hash = '#updatelog';
+    renderRoute();
   });
   const logoutSettings = qs('#logout-settings');
   if(logoutSettings){ logoutSettings.addEventListener('click', ()=>{ logout(); }); }

@@ -45,12 +45,14 @@ function getState(){
 	return authDeps.getState ? authDeps.getState() : null;
 }
 
-function buildLanguageSelectorHtml(){
-	const options = AUTH_LANGUAGE_OPTIONS.map(option=> `<option value="${option.value}">${option.label}</option>`).join('');
-	return `<div style="text-align:right;margin-top:8px"><select id="page-lang" class="amethyst-input">${options}</select></div>`;
+function buildLanguageSelectorHtml(options={}){
+	const showLegalButton = !!options.showLegalButton;
+	const languageOptionsHtml = AUTH_LANGUAGE_OPTIONS.map(option=> `<option value="${option.value}">${option.label}</option>`).join('');
+	const legalButtonHtml = showLegalButton ? `<button id="open-eula" class="btn" type="button">Terms of Service &amp; Privacy Policy</button>` : '';
+	return `<div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:8px"><select id="page-lang" class="amethyst-input">${languageOptionsHtml}</select>${legalButtonHtml}</div>`;
 }
 
-function bindLanguageSelector(root){
+function bindLanguageSelector(root, options={}){
 	const pageLangEl = qs('#page-lang', root);
 	if(!pageLangEl) return;
 	pageLangEl.value = authDeps.getLang ? authDeps.getLang() : 'en';
@@ -60,6 +62,13 @@ function bindLanguageSelector(root){
 			authDeps.renderRoute?.();
 		});
 	});
+	if(options.showLegalButton){
+		qs('#open-eula', root)?.addEventListener('click', ()=>{
+			try{ sessionStorage.setItem('about_back_route', '#register'); }catch(e){}
+			location.hash = '#eula';
+			authDeps.renderRoute?.();
+		});
+	}
 }
 
 function mapLoginErrorMessage(error){
@@ -239,8 +248,8 @@ export async function renderRegisterView(el){
 			</div>
 		</div>
 	`;
-	el.insertAdjacentHTML('beforeend', buildLanguageSelectorHtml());
-	bindLanguageSelector(el);
+	el.insertAdjacentHTML('beforeend', buildLanguageSelectorHtml({ showLegalButton: true }));
+	bindLanguageSelector(el, { showLegalButton: true });
 	document.getElementById('do-register')?.addEventListener('click', async ()=>{
 		const name = qs('#reg-name', el)?.value;
 		const uuid = qs('#reg-uuid', el)?.value;
