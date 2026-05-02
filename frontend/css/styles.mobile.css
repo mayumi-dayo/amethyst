@@ -87,6 +87,7 @@ body.mobile-app .blog-entry,
 body.mobile-app .blog-entry:hover,
 body.mobile-app .blog-entry.selected,
 body.mobile-app .blog-entry:focus-visible{transform:none;box-shadow:none;outline:none}
+body.mobile-app .blog-comment-more-btn{margin-left:auto}
 body.mobile-app .blogs-layout{height:100%}
 body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel{width:100%}
 body.mobile-app .mobile-members-back{margin-bottom:8px;display:inline-flex}

@@ -751,7 +751,7 @@ function buildBlogCommentHtml(comment, tree, userMap, depth=0){
         </div>
         ${bodyHtml}
         ${attachmentsHtml}
-        <div class="blog-comment-footer"><div class="blog-comment-footer-right"><button class="blog-heart-btn blog-comment-like-btn${likeState.active ? ' active' : ''}" data-comment-id="${safeId}" data-emoji="${escapeHtmlAttr(BLOG_COMMENT_REACTION_EMOJI)}" type="button">❤️ ${likeState.count}</button><button class="btn btn-muted blog-more-btn blog-comment-more-btn" data-comment-id="${safeId}" type="button" aria-label="${escapeHtmlAttr(t('message_options') || 'Message options')}">...</button></div></div>
+        <div class="blog-comment-footer"><div class="blog-comment-footer-right"><button class="blog-heart-btn blog-comment-like-btn${likeState.active ? ' active' : ''}" data-comment-id="${safeId}" data-emoji="${escapeHtmlAttr(BLOG_COMMENT_REACTION_EMOJI)}" type="button">❤️ ${likeState.count}</button><button class="blog-heart-btn blog-more-btn blog-comment-more-btn" data-comment-id="${safeId}" type="button" aria-label="${escapeHtmlAttr(t('message_options') || 'Message options')}">...</button></div></div>
       </div>`;
   return `
     <div class="message-group blog-comment-thread" data-comment-id="${safeId}" data-depth="${escapeHtmlAttr(String(depth))}">
