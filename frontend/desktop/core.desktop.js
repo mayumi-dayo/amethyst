@@ -1201,6 +1201,31 @@ function renderMarkdown(md=''){
       }
       return '';
     };
+    const renderInlineMarkdown = (value='')=>{
+      let inline = String(value || '');
+      inline = inline.replace(/\r\n?/g, '\n');
+      inline = inline.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      inline = inline.replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>');
+      inline = inline.replace(/\*([^\*]+)\*/g, '<em>$1</em>');
+      inline = inline.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url)=>{
+        const mediaHtml = renderMediaEmbed(String(url || ''), alt);
+        if(mediaHtml) return mediaHtml;
+        return `<a href="${escapeHtmlAttr(String(url || ''))}" target="_blank" rel="noopener noreferrer">${escapeHtml(alt || url || '')}</a>`;
+      });
+      inline = inline.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url)=> `<a href="${escapeHtmlAttr(String(url || ''))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`);
+      inline = inline.replace(/(?<!["'>])(https?:\/\/|ftp:\/\/)([^\s<>"]+)/gi, (match, protocol, rest)=>{
+        const fullUrl = protocol + rest;
+        const mediaHtml = renderMediaEmbed(fullUrl);
+        if(mediaHtml) return mediaHtml;
+        return `<a href="${escapeHtmlAttr(fullUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fullUrl)}</a>`;
+      });
+      return inline.replace(/\n/g,'<br/>');
+    };
+    const buildSpoilerHtml = (value='')=>{
+      const spoilerBody = renderInlineMarkdown(value);
+      const mediaClass = /class="md-image-link"|<video\b/i.test(spoilerBody) ? ' md-spoiler-media' : '';
+      return `<span class="md-spoiler${mediaClass}" tabindex="0" role="button" aria-expanded="false" aria-label="Reveal spoiler"><span class="md-spoiler-content">${spoilerBody}</span></span>`;
+    };
     // base escape to neutralize raw HTML
     let s = String(md);
     s = s.replace(/\r\n?/g, '\n');
@@ -1217,6 +1242,12 @@ function renderMarkdown(md=''){
       normalizedCode = normalizedCode.replace(/^\n+|\n+$/g, '');
       codeBlocks.push(`<pre><code>${normalizedCode}</code></pre>`);
       return `\u0000CODEBLOCK${index}\u0000`;
+    });
+    const spoilers = [];
+    s = s.replace(/\|\|([\s\S]+?)\|\|/g, (m, value)=>{
+      const index = spoilers.length;
+      spoilers.push(buildSpoilerHtml(value));
+      return `\u0000SPOILER${index}\u0000`;
     });
     // small text and headings at start of line
     s = s.replace(/(^|\n)-#\s+(.+?)(?=\n|$)/g, '$1<small class="muted">$2</small>');
@@ -1251,6 +1282,7 @@ function renderMarkdown(md=''){
     // paragraphs: split on double newline, convert single newline to <br/>
     const parts = s.split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g,'<br/>')}</p>`);
     return parts.join('')
+      .replace(/\u0000SPOILER(\d+)\u0000/g, (m, index)=> spoilers[Number(index)] || '')
       .replace(/<p>\s*\u0000CODEBLOCK(\d+)\u0000\s*<\/p>/g, (m, index)=> codeBlocks[Number(index)] || '')
       .replace(/\u0000CODEBLOCK(\d+)\u0000/g, (m, index)=> codeBlocks[Number(index)] || '');
   }catch(e){ return `<p>${escapeHtml(md)}</p>`; }
@@ -1820,7 +1852,6 @@ async function renderRoute(){
   }
   updateTopUserCenter();
   if(route === 'room-settings') return renderRoomSettings(main);
-  if(route === 'room-new') return renderRoomNew(main);
   if(route === 'messages') return renderMessages(main);
   if(route === 'dm-settings') return renderDMSettings(main);
   if(route === 'blogs') return renderBlogs(main);
@@ -4893,41 +4924,3 @@ async function renderSettings(el){
 window.addEventListener('load', init);
 
 // Create Room page with name/channels/admins and a Create button
-async function renderRoomNew(el){
-  if(!state.user) return el.innerHTML = '<p>Please login</p>';
-  el.innerHTML = `
-    <div class="window">
-      <h3>${t('create_room')}</h3>
-      <div class="row" style="margin-top:8px">
-        <label style="display:block;margin-bottom:4px">${t('room_name')}</label>
-  <input id="new-room-name" class="amethyst-input" style="width:100%" placeholder="${t('room_name')}" />
-      </div>
-      <div class="row" style="margin-top:8px">
-        <label style="display:block;margin-bottom:4px">${t('channels_label')}</label>
-  <input id="new-room-channels" class="amethyst-input" style="width:100%" placeholder="general,memes" />
-        <div class="input-hint">${t('hint_channels')||''}</div>
-      </div>
-      <div style="margin-top:12px;display:flex;gap:8px">
-        <button id="new-room-create" class="btn">${t('create')}</button>
-        <button id="new-room-back" class="btn">${t('back')}</button>
-      </div>
-    </div>
-  `;
-  const btnCreate = qs('#new-room-create');
-  const btnBack = qs('#new-room-back');
-  btnBack?.addEventListener('click', ()=>{ location.hash = '#rooms'; renderRoute(); });
-  btnCreate?.addEventListener('click', async ()=>{
-    const name = (qs('#new-room-name')?.value||'').trim();
-    const chStr = (qs('#new-room-channels')?.value||'').trim();
-    if(!name){ alert(t('room_name')); return; }
-    const channels = chStr ? chStr.split(',').map(s=>s.trim()).filter(Boolean) : [];
-    // validate: no spaces in channel names
-    const hasSpace = channels.some(c=>/\s/.test(c));
-    if(hasSpace){ alert(t('hint_channels')); return; }
-    try{
-      await api('/rooms','POST',{ name, channels });
-      location.hash = '#rooms';
-      renderRoute();
-    }catch(e){ alert(e.error||'err'); }
-  });
-}

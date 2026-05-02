@@ -26,6 +26,10 @@
 .desktop-profile-popup-window{width:min(100%,900px);max-width:900px;height:min(88dvh,calc(100vh - 20px));max-height:min(88dvh,calc(100vh - 20px));margin:0;padding:0;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 -10px 32px rgba(0,0,0,0.35)}
 .desktop-profile-popup-scroll{flex:1 1 auto;overflow:auto;overscroll-behavior:contain;padding-bottom:4px}
 .desktop-profile-popup-loading{padding:24px;color:var(--muted)}
+.message-action-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.message-action-list-btn{width:100%;text-align:left}
+.blog-comment-footer-actions{display:none}
+.blog-comment-fragment:hover .blog-comment-footer-actions,.blog-comment-fragment:focus-within .blog-comment-footer-actions{display:flex}
 .dm-profile-side{display:flex;flex:0 0 calc(var(--members-panel-width) * 1.4);width:calc(var(--members-panel-width) * 1.4);flex-direction:column;min-height:0;padding:6px}
 .dm-profile-panel-host{flex:1;min-height:0;overflow:auto;width:100%}
 .dm-profile-panel{width:100%}
@@ -42,7 +46,7 @@
 .dm-profile-side .mobile-profile-card .mini-profile-status-wrap,
 .dm-profile-side .mobile-profile-card .mobile-profile-flag-tz{flex:0 1 auto;max-width:50%;justify-content:flex-end;text-align:right;white-space:normal}
 .dm-profile-side .mobile-profile-card .mobile-profile-status-wrap{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;line-height:1.2;margin-left:auto}
-.dm-profile-side .mobile-profile-card .mobile-profile-status-text,
+.dm-profile-side .mobile-profile-cardcss .mobile-profile-status-text,
 .dm-profile-side .mobile-profile-card .mobile-profile-tz-text{word-break:break-word;overflow-wrap:anywhere}
 .dm-profile-side .mobile-profile-card .mobile-profile-flag-tz{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;line-height:1.2;margin-left:auto}
 .dm-profile-side .mobile-profile-card .mobile-profile-flag{flex:0 0 auto}
@@ -63,7 +67,12 @@
 .dm-profile-side .mobile-profile-friends-list .friend-status{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 @media (min-width:641px){
-	.blog-comments-panel{min-width:400px}
+	.blog-comments-panel{min-width:400px};
+	.rooms-side #create-room .create-room-label{ transform: translateX(1px) translateY(4px); }
+	.blog-entry.is-collapsible:not(.is-expanded) .blog-body-wrap{max-height:650px}
+	.md-image-link img,
+	.blog-body img,
+	.message-attach img{max-width:min(100%,500px)}
 }
 
 @media (max-width:640px){

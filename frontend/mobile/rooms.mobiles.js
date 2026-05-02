@@ -95,6 +95,113 @@ function normalizeChannelList(rawList){
   return result;
 }
 
+let activeCreateRoomModal = null;
+
+export function closeCreateRoomModal(){
+  if(!activeCreateRoomModal) return;
+  const backdrop = activeCreateRoomModal;
+  if(backdrop._escHandler) document.removeEventListener('keydown', backdrop._escHandler);
+  backdrop.remove();
+  activeCreateRoomModal = null;
+}
+
+async function openCreateRoomModal(options={}){
+  const { t, api, state, setLastChannel } = getMobileShared();
+  const onCreated = typeof options.onCreated === 'function' ? options.onCreated : null;
+  closeCreateRoomModal();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'message-edit-backdrop';
+  const modal = document.createElement('div');
+  modal.className = 'message-edit-modal window create-room-modal';
+  modal.innerHTML = `
+    <h3>${String(t('create_room') || 'Create Room')}</h3>
+    <div class="create-room-form">
+      <label class="create-room-field">
+        <span>${String(t('room_name') || 'Room name')}</span>
+        <input id="create-room-name" class="amethyst-input" placeholder="${String(t('room_name') || 'Room name')}" />
+      </label>
+      <label class="create-room-field">
+        <span>${String(t('channels_label') || 'Channels')}</span>
+        <input id="create-room-channels" class="amethyst-input" placeholder="general,memes" />
+        <span class="input-hint">${String(t('hint_channels') || '')}</span>
+      </label>
+    </div>
+    <div class="create-room-error" aria-live="polite"></div>
+    <div class="create-room-actions">
+      <button type="button" class="btn btn-muted create-room-cancel">${String(t('back') || 'Back')}</button>
+      <button type="button" class="btn create-room-submit">${String(t('create') || 'Create')}</button>
+    </div>
+  `;
+  backdrop.appendChild(modal);
+  document.body.appendChild(backdrop);
+  activeCreateRoomModal = backdrop;
+
+  const nameInput = modal.querySelector('#create-room-name');
+  const channelsInput = modal.querySelector('#create-room-channels');
+  const errorEl = modal.querySelector('.create-room-error');
+  const cancelBtn = modal.querySelector('.create-room-cancel');
+  const createBtn = modal.querySelector('.create-room-submit');
+  const close = ()=>{ if(activeCreateRoomModal === backdrop) closeCreateRoomModal(); };
+  const escHandler = (ev)=>{
+    if(ev.key === 'Escape'){
+      ev.preventDefault();
+      close();
+    }
+  };
+  backdrop._escHandler = escHandler;
+  document.addEventListener('keydown', escHandler);
+  backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
+  cancelBtn?.addEventListener('click', close);
+  [nameInput, channelsInput].forEach(input=>{
+    input?.addEventListener('keydown', (ev)=>{
+      if(ev.key === 'Enter'){
+        ev.preventDefault();
+        createBtn?.click();
+      }
+    });
+  });
+  createBtn?.addEventListener('click', async ()=>{
+    const name = String(nameInput?.value || '').trim();
+    const chStr = String(channelsInput?.value || '').trim();
+    if(errorEl) errorEl.textContent = '';
+    if(!name){
+      if(errorEl) errorEl.textContent = String(t('room_name') || 'Room name');
+      nameInput?.focus();
+      return;
+    }
+    const channels = chStr ? chStr.split(',').map(value=> value.trim()).filter(Boolean) : [];
+    if(channels.some(channel=> /\s/.test(channel))){
+      if(errorEl) errorEl.textContent = String(t('hint_channels') || 'Channel names cannot contain spaces.');
+      channelsInput?.focus();
+      return;
+    }
+    if(createBtn) createBtn.disabled = true;
+    if(cancelBtn) cancelBtn.disabled = true;
+    const originalLabel = createBtn?.textContent || String(t('create') || 'Create');
+    if(createBtn) createBtn.textContent = `${String(t('create') || 'Create')}...`;
+    try{
+      const response = await api('/rooms', 'POST', { name, channels });
+      const room = response?.room || null;
+      if(room?.id){
+        state.activeRoomId = room.id;
+        const firstTextChannel = normalizeChannelList(room.channels).find(channel=> channel.type !== 'voice');
+        state.activeChannel = firstTextChannel ? firstTextChannel.id : null;
+        if(state.activeChannel) try{ setLastChannel(room.id, state.activeChannel); }catch(e){}
+      }
+      close();
+      if(onCreated) await onCreated(room);
+    }catch(e){
+      if(errorEl) errorEl.textContent = String(e?.error || e?.message || 'err');
+      if(createBtn){
+        createBtn.disabled = false;
+        createBtn.textContent = originalLabel;
+      }
+      if(cancelBtn) cancelBtn.disabled = false;
+    }
+  });
+  nameInput?.focus();
+}
+
 function updateSingleRoomChannelCache(room){
   const { state } = getMobileShared();
   if(!room || !room.id) return [];
@@ -497,7 +604,7 @@ export async function renderRoomsPage(el){
                 return `<div class="room${state.activeRoomId===room.id ? ' active' : ''}" data-id="${room.id}" title="${title}" aria-label="${title}"><img class="avatar" src="/import/defaultProfile.jpg"/>${cnt>0?`<span class="room-unread">${cnt}</span>`:''}</div>`;
               }).join('') : `<div class="rooms-empty">${escapeHtml(t('rooms_empty') || 'No rooms yet')}</div>`}
             </div>
-            <div class="create-room-wrap"><button id="create-room" class="btn">${t('create_room')}</button></div>
+            <div class="create-room-wrap"><button id="create-room" class="btn" aria-label="Create room"><span class="create-room-label muted">+</span></button></div>
           </div>
           <div class="side-panel channels-side">
             <div class="panel banner-panel" style="margin-bottom:8px;padding:0;overflow:hidden">
@@ -664,8 +771,7 @@ export async function renderRoomsPage(el){
   shared.qs('#mobile-members-back')?.addEventListener('click', ()=>{ setMobileRoomsView('chat'); });
   shared.qs('#mobile-room-list-back')?.addEventListener('click', ()=>{ clearMobileRoomsTransitionTimer(); setMobileRoomsView('list'); });
   document.getElementById('create-room').addEventListener('click', ()=>{
-    location.hash = '#room-new';
-    renderRoute();
+    openCreateRoomModal({ onCreated: async ()=>{ await renderRoomsPage(el); } });
   });
   const chat = document.getElementById('chat');
   if(chat){

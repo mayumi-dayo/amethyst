@@ -12,7 +12,7 @@ body.mobile-app .speed-dial-modal-backdrop{z-index:220;padding:16px 16px calc(en
 body.mobile-app .speed-dial-modal-backdrop[hidden]{display:none !important}
 body.mobile-app .speed-dial-mobile-modal{width:min(100%,360px);max-width:360px;padding:0;margin:0;border:0;background:transparent;box-shadow:none;display:block}
 body.mobile-app .speed-dial-popup.speed-dial-mobile-popup{position:static;top:auto;right:auto;width:100%;min-height:0;max-height:min(calc(var(--mobile-viewport-height,100dvh) - 108px),520px);padding:12px;border:2px solid var(--border);box-shadow:0 12px 28px rgba(0,0,0,0.35);overflow:auto}
-body.mobile-app #main{flex:1 1 auto;min-height:0;overflow:hidden;border-width:0;margin:0px;padding:4px}
+body.mobile-app #main{flex:1 1 auto;min-height:0;overflow:hidden;border-width:0;margin:0;padding:4px 0}
 body.mobile-app #main.myspace-edit-scroll{overflow:auto;-webkit-overflow-scrolling:touch}
 body.mobile-app #mobile-bottom-bar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;justify-content:stretch;gap:6px;background:var(--panel);border:3px solid var(--border);padding:6px;margin-top:auto;flex:0 0 auto;transition:transform .22s ease,opacity .22s ease}
 body.mobile-app #mobile-bottom-bar.mobile-bottom-bar-below-viewport{position:absolute;left:0;right:0;bottom:0;margin-top:0;transform:translateY(calc(100% + 12px));opacity:0;pointer-events:none}
@@ -32,7 +32,7 @@ body.mobile-app [data-mobile-panel="blogs"][data-mobile-view="list"] .mobile-pan
 body.mobile-app [data-mobile-panel="blogs"][data-mobile-view="comments"] .mobile-panel-track{transform:translateX(-100%)}
 body.mobile-app .mobile-panel-pane .rooms-side,body.mobile-app .mobile-panel-pane .channels-side,body.mobile-app .mobile-panel-pane .right-panel,body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel,body.mobile-app .mobile-panel-pane .members-side{height:100%;min-height:0}
 body.mobile-app .mobile-panel-pane .right-panel{display:flex;flex-direction:column;width:100%}
-body.mobile-app .mobile-panel-pane .panel{margin:500}
+body.mobile-app .mobile-panel-pane .panel{margin:0}
 body.mobile-app .mobile-panel-pane .right-panel{gap:0px}
 body.mobile-app .mobile-panel-pane .room-view,body.mobile-app .mobile-panel-pane .blogs-panel,body.mobile-app .mobile-panel-pane .blog-comments-panel{display:flex;flex-direction:column;min-height:0}
 body.mobile-app .chat-history,body.mobile-app .blog-comments-history{flex:1 1 auto;min-height:0;overflow:auto}

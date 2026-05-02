@@ -305,6 +305,12 @@ function handleStageWheel(event){
 }
 
 function handleKeydown(event){
+	const spoiler = event.target && event.target.closest ? event.target.closest('.md-spoiler') : null;
+	if(spoiler && !spoiler.classList.contains('is-revealed') && (event.key === 'Enter' || event.key === ' ')){
+		event.preventDefault();
+		revealSpoiler(spoiler);
+		return;
+	}
 	if(!imageViewerState.open) return;
 	if(event.key === 'Escape'){
 		event.preventDefault();
@@ -317,9 +323,21 @@ function handleResize(){
 	fitImageToStage();
 }
 
+function revealSpoiler(spoiler){
+	if(!spoiler || spoiler.classList.contains('is-revealed')) return;
+	spoiler.classList.add('is-revealed');
+	spoiler.setAttribute('aria-expanded', 'true');
+}
+
 function handleDocumentClick(event){
 	if(event.defaultPrevented || event.button !== 0) return;
 	if(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+	const spoiler = event.target && event.target.closest ? event.target.closest('.md-spoiler') : null;
+	if(spoiler && !spoiler.classList.contains('is-revealed')){
+		event.preventDefault();
+		revealSpoiler(spoiler);
+		return;
+	}
 	const link = event.target && event.target.closest ? event.target.closest('.md-image-link') : null;
 	if(!link) return;
 	const image = link.querySelector('img');

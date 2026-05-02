@@ -1,5 +1,7 @@
 import { getDesktopShared } from '/desktop/shared.desktop.js';
 
+const BLOG_COMMENT_REACTION_EMOJI = '❤️';
+
 function localDraftStorageKey(userId, scope, field){
   return `draft:${userId || 'anon'}:${scope}:${field}`;
 }
@@ -30,6 +32,10 @@ function clearLocalDraft(shared, scope, field){
 
 function getBlogNewDraftScope(){
   return 'blog:new';
+}
+
+function getBlogEditDraftScope(blogId){
+  return `blog:edit:${blogId || 'unknown'}`;
 }
 
 function getBlogCommentDraftScope(blogId){
@@ -108,6 +114,56 @@ function getServerPinnedBlogIds(shared){
     return new Set(serverPins.filter(value=>typeof value === 'string' && value));
   }
   return null;
+}
+
+function getExpandedBlogIds(shared){
+  if(!(shared?.state?.expandedBlogIds instanceof Set)){
+    shared.state.expandedBlogIds = new Set();
+  }
+  return shared.state.expandedBlogIds;
+}
+
+function getBlogEditorSession(shared){
+  const session = shared?.state?.blogEditorSession;
+  return session && typeof session === 'object' ? session : null;
+}
+
+function startBlogEdit(shared, blogId){
+  const normalizedBlogId = String(blogId || '').trim();
+  if(!normalizedBlogId) return false;
+  const blog = Array.isArray(shared?.state?.blogs) ? shared.state.blogs.find(entry=>entry.id === normalizedBlogId) : null;
+  if(!blog) return false;
+  shared.state.blogEditorSession = { blogId: normalizedBlogId };
+  return true;
+}
+
+function clearBlogEditorSession(shared){
+  if(shared?.state) delete shared.state.blogEditorSession;
+}
+
+function syncBlogEntryPreviewState(shared, entry){
+  if(!entry) return;
+  const expandedIds = getExpandedBlogIds(shared);
+  const blogId = entry.dataset.blogId || '';
+  const bodyEl = entry.querySelector('.blog-body');
+  if(!bodyEl || !blogId) return;
+  const isCollapsible = bodyEl.scrollHeight > 650;
+  if(!isCollapsible) expandedIds.delete(blogId);
+  entry.classList.toggle('is-collapsible', isCollapsible);
+  entry.classList.toggle('is-expanded', isCollapsible && expandedIds.has(blogId));
+}
+
+function applyBlogEntryPreviewState(shared, root){
+  if(!root) return;
+  root.querySelectorAll('.blog-entry[data-blog-id]').forEach(entry=>{
+    syncBlogEntryPreviewState(shared, entry);
+    entry.querySelectorAll('.blog-body img').forEach(image=>{
+      if(image.dataset.blogPreviewBound === '1') return;
+      image.dataset.blogPreviewBound = '1';
+      image.addEventListener('load', ()=> syncBlogEntryPreviewState(shared, entry));
+      image.addEventListener('error', ()=> syncBlogEntryPreviewState(shared, entry));
+    });
+  });
 }
 
 export function ensureBlogPagingState(){
@@ -238,18 +294,25 @@ export async function renderBlogsPage(el){
     const hasHearted = userUuid ? heartArr.includes(userUuid) : false;
     const heartBtnClass = hasHearted ? 'blog-heart-btn active' : 'blog-heart-btn';
     const heartAria = hasHearted ? 'true' : 'false';
-    const pinnedIds = getPinnedBlogIds(shared);
     const menuLabel = escapeHtml(t('blog_actions') || 'Blog actions');
+    const editedLabelText = t('edited_label') || '(edited)';
+    const editedLabel = b.editedTs ? `<span class="blog-edited-label muted">${escapeHtml(editedLabelText)}</span>` : '';
     return `
       <div class="window blog-entry${isSelected}" data-blog-id="${escapeHtmlAttr(blogId)}" tabindex="0">
         <div class="blog-header">
           <div class="blog-author" data-author-uuid="${escapeHtml(b.author||'')}">
             <img class="blog-author-pic" data-uuid="${escapeHtmlAttr(b.author||'')}" src="/import/defaultProfile.jpg" alt="author" />
-            <span class="blog-author-name"></span>
+            <div class="blog-author-meta"><span class="blog-author-name"></span></div>
           </div>
-          <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(b.title)}</strong></div>
+          <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(b.title)}</strong>${editedLabel}</div>
         </div>
-        <div class="blog-body">${renderMarkdown(b.markdown||'')}</div>
+        <div class="blog-body-wrap">
+          <div class="blog-body">${renderMarkdown(b.markdown||'')}</div>
+          <div class="blog-body-fade" aria-hidden="true"></div>
+        </div>
+        <div class="blog-expand-row">
+          <button class="blog-expand-btn" data-blog-id="${escapeHtmlAttr(blogId)}" type="button">View more ⌄</button>
+        </div>
         <div class="blog-footer">
           <div class="blog-footer-left">
             <div class="blog-entry-actions">
@@ -279,8 +342,15 @@ export async function renderBlogsPage(el){
         <div class="blog-comments-header">${t('comments')} - <span id="blog-comments-title">${commentsTitle}</span></div>
         <div class="blog-comments-history chat-history" id="blog-comments-history">${state.selectedBlogId ? `<div class="blog-comments-empty">${t('loading') || 'Loading...'}</div>` : `<div class="blog-comments-empty">${t('select_blog') || 'Select a blog to view comments'}</div>`}</div>
         <div class="blog-comments-input chat-input-row">
-          <textarea id="blog-comment-input" placeholder="${t('write_comment') || 'Write a comment'}" ${state.selectedBlogId ? '' : 'disabled'}></textarea>
-          <button id="blog-comment-send" class="btn" ${state.selectedBlogId ? '' : 'disabled'}>${t('send') || 'Send'}</button>
+          <div class="blog-comment-composer">
+            <div id="blog-comment-reply-preview" class="reply-preview" hidden></div>
+            <div class="blog-comment-composer-row">
+              <input id="blog-comment-file-input" type="file" accept="image/*" hidden ${state.selectedBlogId ? '' : 'disabled'} />
+                  <button id="blog-comment-attach-btn" class="btn blog-comment-attach-btn" type="button" ${state.selectedBlogId ? '' : 'disabled'}>🖼️</button>
+                  <textarea id="blog-comment-input" placeholder="${t('write_comment') || 'Write a comment'}" ${state.selectedBlogId ? '' : 'disabled'}></textarea>
+                  <button id="blog-comment-send" class="btn blog-comment-send-btn" ${state.selectedBlogId ? '' : 'disabled'}>${t('send') || 'Send'}</button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -296,6 +366,7 @@ export async function renderBlogsPage(el){
       ? visibleBlogs.map(renderBlogEntryHtml).join('')
       : `<div class="blog-comments-empty">${escapeHtml(emptyLabel)}</div>`;
     listEl.scrollTop = previousScrollTop;
+    applyBlogEntryPreviewState(shared, listEl);
     attachMiniProfilesBySelector(listEl, '.blog-author-pic[data-uuid]');
     visibleBlogs.forEach(async (b)=>{
       try{
@@ -324,6 +395,17 @@ export async function renderBlogsPage(el){
         await toggleBlogHeart(blogId, btn);
       });
     });
+    qsa('.blog-expand-btn', listEl).forEach(btn=>{
+      btn.addEventListener('click', ev=>{
+        ev.stopPropagation();
+        ev.preventDefault();
+        const blogId = btn.dataset.blogId;
+        if(!blogId) return;
+        getExpandedBlogIds(shared).add(blogId);
+        const entry = btn.closest('.blog-entry[data-blog-id]');
+        if(entry) syncBlogEntryPreviewState(shared, entry);
+      });
+    });
     qsa('.blog-more-btn', listEl).forEach(btn=>{
       btn.addEventListener('click', async ev=>{
         ev.stopPropagation();
@@ -343,6 +425,11 @@ export async function renderBlogsPage(el){
             }
             normalizeSelectedBlog(shared);
             await renderBlogsPage(el);
+          },
+          onEdit: async ()=>{
+            if(!startBlogEdit(shared, blogId)) return;
+            location.hash = '#blog-new';
+            renderRoute();
           },
           onDelete: async ()=>{
             await deleteBlog(blogId, el);
@@ -405,17 +492,24 @@ function updateBlogCommentsHeader(){
   const titleEl = document.getElementById('blog-comments-title');
   const sendBtn = document.getElementById('blog-comment-send');
   const input = document.getElementById('blog-comment-input');
+  const attachBtn = document.getElementById('blog-comment-attach-btn');
+  const fileInput = document.getElementById('blog-comment-file-input');
+  const replyPreview = document.getElementById('blog-comment-reply-preview');
   const selectedBlog = (state.blogs||[]).find(b=>b.id===state.selectedBlogId);
   if(titleEl){
     titleEl.textContent = selectedBlog ? selectedBlog.title : (t('select_blog') || 'Select a blog');
   }
   const hasBlog = !!selectedBlog;
   if(sendBtn) sendBtn.disabled = !hasBlog;
+  if(attachBtn) attachBtn.disabled = !hasBlog;
+  if(fileInput) fileInput.disabled = !hasBlog;
   if(input){
     input.disabled = !hasBlog;
     input.value = hasBlog ? (readLocalDraft(shared, getBlogCommentDraftScope(selectedBlog.id), 'text') ?? '') : '';
     try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
   }
+  const pendingReply = getPendingBlogCommentReply();
+  renderBlogCommentReplyPreview(replyPreview, hasBlog && pendingReply && pendingReply.blogId === selectedBlog.id ? pendingReply : null);
 }
 
 async function loadBlogComments(blogId){
@@ -429,18 +523,450 @@ async function loadBlogComments(blogId){
     state.blogComments[blogId] = res.comments || [];
     updateBlogCommentCountState(blogId, state.blogComments[blogId].length);
     resetBlogCommentsVisibleCount(blogId);
-    await renderBlogComments(blogId);
+    await renderBlogComments(blogId, { scrollToTop: true });
   }catch(e){
     if(historyEl && state.selectedBlogId === blogId){ historyEl.innerHTML = `<div class="blog-comments-empty">${t('error_loading') || 'Failed to load comments'}</div>`; }
   }
 }
 
-async function renderBlogComments(blogId){
+function getPendingBlogCommentReply(){
+  const { state } = getDesktopShared();
+  const reply = state.pendingBlogCommentReply;
+  return reply && typeof reply === 'object' ? reply : null;
+}
+
+function clearPendingBlogCommentReply(opts={}){
+  const { state } = getDesktopShared();
+  const pending = getPendingBlogCommentReply();
+  if(!pending) return;
+  const { force=false, blogId=null } = opts;
+  if(!force && blogId && pending.blogId !== blogId) return;
+  delete state.pendingBlogCommentReply;
+}
+
+function stripBlogCommentMarkdown(text=''){
+  return String(text || '')
+    .replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (_, alt, url)=>{
+      const trimmedAlt = String(alt || '').trim();
+      if(trimmedAlt) return trimmedAlt;
+      const source = String(url || '').trim();
+      return source.split('/').pop() || source;
+    })
+    .replace(/\[([^\]]+)\]\(([^)]*)\)/g, (_, label, url)=> String(label || url || '').trim())
+    .replace(/[>*_`#~|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function formatBlogCommentSnippet(comment){
+  if(comment?.deleted) return '(deleted message)';
+  const stripped = stripBlogCommentMarkdown(comment?.text || '');
+  if(stripped) return stripped.length > 80 ? `${stripped.slice(0,77)}...` : stripped;
+  if(Array.isArray(comment?.attachments) && comment.attachments.length){
+    const labels = comment.attachments.map(att=> att?.name || att?.url || '').filter(Boolean);
+    if(labels.length){
+      const combined = labels.join(', ');
+      return combined.length > 80 ? `${combined.slice(0,77)}...` : combined;
+    }
+    return 'This comment includes an attachment.';
+  }
+  return '';
+}
+
+function renderBlogCommentReplyPreview(container, data){
+  if(!container) return;
+  if(!data){
+    container.hidden = true;
+    container.innerHTML = '';
+    return;
+  }
+  const { escapeHtml, t } = getDesktopShared();
+  const prefix = t('replying_to') || 'Replying to';
+  const safeAuthor = escapeHtml(data.authorName || '');
+  const safeSnippet = escapeHtml(data.snippet || '');
+  const snippetHtml = safeSnippet ? `<div class="reply-preview-snippet">${safeSnippet}</div>` : '';
+  container.innerHTML = `
+    <div class="reply-preview-text">
+      <span class="reply-preview-prefix">${prefix}</span>
+      <strong>${safeAuthor}</strong>
+    </div>
+    ${snippetHtml}
+    <button type="button" class="reply-preview-cancel" aria-label="Cancel reply">×</button>
+  `;
+  container.hidden = false;
+  container.querySelector('.reply-preview-cancel')?.addEventListener('click', ()=>{
+    clearPendingBlogCommentReply({ force: true });
+    updateBlogCommentsHeader();
+  });
+}
+
+function buildBlogCommentAttachmentHtml(attachments){
+  const { escapeHtml, escapeHtmlAttr } = getDesktopShared();
+  if(!Array.isArray(attachments) || !attachments.length) return '';
+  return attachments.map(entry=>{
+    const name = entry?.name ? String(entry.name) : '';
+    const src = entry?.url ? String(entry.url) : '';
+    const type = entry?.type ? String(entry.type) : '';
+    if(!src) return '';
+    const lowerName = name.toLowerCase();
+    const lowerSrc = src.toLowerCase();
+    const isVideo = (type && type.startsWith('video')) || lowerSrc.startsWith('data:video') || /\.(mp4|webm|ogg)(\?.*)?$/.test(lowerName) || /\.(mp4|webm|ogg)(\?.*)?$/.test(lowerSrc);
+    const isImage = (type && type.startsWith('image')) || lowerSrc.startsWith('data:image') || /\.(png|jpg|jpeg|gif|webp|bmp|svg|avif)(\?.*)?$/.test(lowerName) || /\.(png|jpg|jpeg|gif|webp|bmp|svg|avif)(\?.*)?$/.test(lowerSrc);
+    const safeSrc = escapeHtmlAttr(src);
+    const safeName = escapeHtmlAttr(name);
+    if(isVideo) return `<div class="message-attach"><video controls preload="metadata" src="${safeSrc}" title="${safeName}"></video></div>`;
+    if(isImage) return `<div class="message-attach"><a class="md-image-link" href="${safeSrc}" target="_blank" rel="noopener noreferrer"><img src="${safeSrc}" alt="${safeName}" loading="lazy"/></a></div>`;
+    const label = name || (src.split('/').pop() || 'download');
+    return `<div class="message-attach"><a class="file-link" href="${safeSrc}" download="${escapeHtmlAttr(label)}">${escapeHtml(label)}</a></div>`;
+  }).join('');
+}
+
+function buildBlogCommentTree(comments){
+  const sortedComments = (Array.isArray(comments) ? comments : []).slice().sort((a,b)=> Number(a?.ts || 0) - Number(b?.ts || 0));
+  const commentMap = new Map();
+  const childrenMap = new Map();
+  sortedComments.forEach(comment=>{
+    if(comment?.id) commentMap.set(comment.id, comment);
+  });
+  const roots = [];
+  sortedComments.forEach(comment=>{
+    const replyTo = comment?.replyTo ? String(comment.replyTo) : '';
+    const parent = replyTo && replyTo !== comment.id ? commentMap.get(replyTo) : null;
+    if(parent){
+      if(!childrenMap.has(parent.id)) childrenMap.set(parent.id, []);
+      childrenMap.get(parent.id).push(comment);
+      return;
+    }
+    roots.push(comment);
+  });
+  return { commentMap, childrenMap, roots };
+}
+
+function buildBlogCommentReplyLinkMarkup(comment, tree, userMap){
+  const { escapeHtml, escapeHtmlAttr, t } = getDesktopShared();
+  if(!comment?.replyTo) return '';
+  const target = tree.commentMap.get(comment.replyTo);
+  const labelText = (()=>{
+    if(target){
+      const user = userMap.get(target.author);
+      return (user && (user.name || user.uuid)) || target.author || (t('unknown_user') || 'Unknown user');
+    }
+    return t('unknown_user') || 'Unknown user';
+  })();
+  const snippet = target ? formatBlogCommentSnippet(target) : (t('original_message_missing') || 'Original message is not loaded yet.');
+  const prefixBase = t('replying_to_short') || t('replying_to') || 'Replying to';
+  const prefixRaw = `${String(prefixBase).replace(/\s*:\s*$/,'')}:`;
+  const safePrefix = escapeHtml(prefixRaw);
+  const safeSnippet = escapeHtml(snippet);
+  const targetUser = target ? userMap.get(target.author) : null;
+  const safeAvatar = escapeHtmlAttr(targetUser?.profile?.photo || '/import/defaultProfile.jpg');
+  const safeAlt = escapeHtmlAttr(labelText);
+  const ariaLabel = `${prefixRaw} ${labelText} ${snippet}`.trim();
+  const bodyHtml = target
+    ? `<span class="msg-reply-link-body"><img class="msg-reply-link-avatar" src="${safeAvatar}" alt="${safeAlt}"/><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`
+    : `<span class="msg-reply-link-body"><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`;
+  return `<button type="button" class="msg-reply-link" data-target-message="${escapeHtmlAttr(comment.replyTo)}" aria-label="${escapeHtmlAttr(ariaLabel)}"><span class="msg-reply-link-prefix">${safePrefix}</span>${bodyHtml}</button>`;
+}
+
+function getBlogCommentLikeState(comment){
+  const { state } = getDesktopShared();
+  const users = Array.isArray(comment?.reactions?.[BLOG_COMMENT_REACTION_EMOJI]) ? comment.reactions[BLOG_COMMENT_REACTION_EMOJI] : [];
+  return {
+    count: users.length,
+    active: !!(state.user?.uuid && users.includes(state.user.uuid))
+  };
+}
+
+function replaceBlogCommentInState(blogId, nextComment){
+  const { state } = getDesktopShared();
+  const comments = Array.isArray(state.blogComments?.[blogId]) ? state.blogComments[blogId] : null;
+  if(!comments || !nextComment?.id) return;
+  const index = comments.findIndex(entry=>entry?.id === nextComment.id);
+  if(index === -1) return;
+  comments[index] = nextComment;
+}
+
+function buildBlogCommentHtml(comment, tree, userMap, depth=0){
+  const { escapeHtmlAttr, escapeHtml, formatTimestamp, renderMarkdown, t, state } = getDesktopShared();
+  const safeId = escapeHtmlAttr(comment.id || '');
+  const user = userMap.get(comment.author) || { uuid: comment.author };
+  const photo = user?.profile?.photo || '/import/defaultProfile.jpg';
+  const safePhoto = escapeHtmlAttr(photo);
+  const rawName = (user && (user.name || user.uuid)) || comment.author || 'user';
+  const name = escapeHtml(rawName);
+  const time = escapeHtml(formatTimestamp(comment.ts));
+  const safeAuthorUuid = escapeHtmlAttr(comment.author || user?.uuid || '');
+  const replyActionLabel = escapeHtmlAttr(t('reply') || 'Reply');
+  const editActionLabel = escapeHtmlAttr(t('edit_message') || t('edit') || 'Edit');
+  const deleteActionLabel = escapeHtmlAttr(t('delete_message') || t('delete') || 'Delete');
+  const bodyHtml = comment.text ? `<div class="msg-text">${renderMarkdown(comment.text || '')}</div>` : '';
+  const attachmentsHtml = buildBlogCommentAttachmentHtml(comment.attachments);
+  const canManage = !!(state.user?.uuid && state.user.uuid === comment.author);
+  const editedLabel = comment.editedTs ? `<span class="msg-edited-label" title="${escapeHtmlAttr(formatTimestamp(comment.editedTs) || (t('edited_label') || '(edited)'))}">${escapeHtml(t('edited_label') || '(edited)')}</span>` : '';
+  const likeState = getBlogCommentLikeState(comment);
+  const actionButtons = [];
+  if(canManage){
+    actionButtons.push(`<button class="blog-heart-btn blog-comment-edit-trigger" data-comment-id="${safeId}" title="${editActionLabel}" type="button">✎</button>`);
+    actionButtons.push(`<button class="blog-heart-btn blog-comment-delete-trigger" data-comment-id="${safeId}" title="${deleteActionLabel}" type="button">🗑</button>`);
+  }
+  actionButtons.push(`<button class="blog-heart-btn blog-comment-reply-trigger" data-comment-id="${safeId}" title="${replyActionLabel}" type="button">↩</button>`);
+  const childComments = tree.childrenMap.get(comment.id) || [];
+  const childrenHtml = childComments.length
+    ? `<div class="blog-comment-children">${childComments.map(child=>buildBlogCommentHtml(child, tree, userMap, depth + 1)).join('')}</div>`
+    : '';
+  const deletedTraceTemplate = t('message_deleted_trace') || '{sender} deleted a message';
+  const deletedTrace = deletedTraceTemplate.includes('{sender}')
+    ? deletedTraceTemplate.replace(/\{sender\}/g, rawName)
+    : `${rawName} ${deletedTraceTemplate}`.trim();
+  const contentHtml = comment.deleted
+    ? `<div class="message message-fragment message-deleted" data-message-id="${safeId}" data-comment-id="${safeId}"><div class="message-deleted-trace">${escapeHtml(deletedTrace)}</div></div>`
+    : `<div class="message message-fragment blog-comment-fragment" data-message-id="${safeId}" data-comment-id="${safeId}">
+        <div class="msg-meta">
+          <img class="avatar message-author-avatar" data-uuid="${safeAuthorUuid}" src="${safePhoto}" alt="${name}" />
+          <div class="msg-author-stack">
+            <div class="msg-author" data-uuid="${safeAuthorUuid}">${name}</div>
+          </div>
+          <div class="msg-meta-right">
+            <div class="msg-time">${time}${editedLabel}</div>
+          </div>
+        </div>
+        ${bodyHtml}
+        ${attachmentsHtml}
+        <div class="blog-comment-footer"><div class="blog-comment-footer-right"><button class="blog-heart-btn blog-comment-like-btn${likeState.active ? ' active' : ''}" data-comment-id="${safeId}" data-emoji="${escapeHtmlAttr(BLOG_COMMENT_REACTION_EMOJI)}" type="button">❤️ ${likeState.count}</button><div class="blog-comment-footer-actions">${actionButtons.join('')}</div></div></div>
+      </div>`;
+  return `
+    <div class="message-group blog-comment-thread" data-comment-id="${safeId}" data-depth="${escapeHtmlAttr(String(depth))}">
+      ${contentHtml}
+      ${childrenHtml}
+    </div>`;
+}
+
+function startBlogCommentReply(commentId){
+  const shared = getDesktopShared();
+  const { state, t } = shared;
+  const blogId = state.selectedBlogId;
+  if(!blogId || !commentId) return;
+  const comments = Array.isArray(state.blogComments?.[blogId]) ? state.blogComments[blogId] : [];
+  const comment = comments.find(entry=>entry?.id === commentId);
+  if(!comment) return;
+  const commentEl = document.querySelector(`.blog-comment-fragment[data-comment-id="${CSS.escape(commentId)}"]`);
+  const authorName = commentEl?.querySelector('.msg-author')?.textContent?.trim() || comment.author || (t('unknown_user') || 'Unknown user');
+  state.pendingBlogCommentReply = {
+    commentId,
+    blogId,
+    authorName,
+    snippet: formatBlogCommentSnippet(comment)
+  };
+  updateBlogCommentsHeader();
+  try{ document.getElementById('blog-comment-input')?.focus(); }catch(e){}
+}
+
+let activeBlogCommentEditModal = null;
+let activeBlogCommentDeleteModal = null;
+
+function closeBlogCommentEditModal(){
+  if(activeBlogCommentEditModal){
+    if(typeof activeBlogCommentEditModal._escHandler === 'function'){
+      document.removeEventListener('keydown', activeBlogCommentEditModal._escHandler);
+    }
+    activeBlogCommentEditModal.remove();
+    activeBlogCommentEditModal = null;
+  }
+}
+
+function closeBlogCommentDeleteModal(){
+  if(activeBlogCommentDeleteModal){
+    if(typeof activeBlogCommentDeleteModal._escHandler === 'function'){
+      document.removeEventListener('keydown', activeBlogCommentDeleteModal._escHandler);
+    }
+    activeBlogCommentDeleteModal.remove();
+    activeBlogCommentDeleteModal = null;
+  }
+}
+
+function openBlogCommentEditModal(commentId){
+  const { state, api, t } = getDesktopShared();
+  const blogId = state.selectedBlogId;
+  if(!blogId || !commentId) return;
+  const comment = (state.blogComments?.[blogId] || []).find(entry=>entry?.id === commentId);
+  if(!comment || comment.author !== state.user?.uuid) return;
+  closeBlogCommentEditModal();
+  closeBlogCommentDeleteModal();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'message-edit-backdrop';
+  const modal = document.createElement('div');
+  modal.className = 'message-edit-modal window';
+  const title = document.createElement('h3');
+  title.textContent = t('edit_message_title') || t('edit') || 'Edit';
+  const textarea = document.createElement('textarea');
+  textarea.classList.add('amethyst-input');
+  textarea.value = comment.text || '';
+  textarea.rows = 6;
+  textarea.setAttribute('aria-label', t('edit_message_title') || t('edit') || 'Edit');
+  const actions = document.createElement('div');
+  actions.className = 'message-edit-actions';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-muted';
+  cancelBtn.textContent = t('cancel') || 'Cancel';
+  const saveBtn = document.createElement('button');
+  saveBtn.className = 'btn';
+  saveBtn.textContent = t('save') || 'Save';
+  actions.appendChild(cancelBtn);
+  actions.appendChild(saveBtn);
+  modal.appendChild(title);
+  modal.appendChild(textarea);
+  modal.appendChild(actions);
+  backdrop.appendChild(modal);
+  document.body.appendChild(backdrop);
+  activeBlogCommentEditModal = backdrop;
+  const close = ()=>{ if(activeBlogCommentEditModal === backdrop){ closeBlogCommentEditModal(); } };
+  const escHandler = (ev)=>{
+    if(ev.key === 'Escape'){
+      ev.preventDefault();
+      close();
+    }
+  };
+  backdrop._escHandler = escHandler;
+  document.addEventListener('keydown', escHandler);
+  backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
+  cancelBtn.addEventListener('click', (ev)=>{ ev.preventDefault(); close(); });
+  const doSave = async ()=>{
+    const trimmed = textarea.value.trim();
+    if(!trimmed && !(Array.isArray(comment.attachments) && comment.attachments.length)){
+      alert(t('edit_message_empty') || 'Message cannot be empty.');
+      return;
+    }
+    const originalLabel = saveBtn.textContent;
+    saveBtn.disabled = true;
+    saveBtn.textContent = `${t('save') || 'Save'}...`;
+    try{
+      const res = await api(`/blog-comments/${encodeURIComponent(commentId)}/edit`, 'POST', { text: trimmed });
+      if(res?.comment) replaceBlogCommentInState(blogId, res.comment);
+      close();
+      await renderBlogComments(blogId, { focusCommentId: commentId });
+    }catch(error){
+      alert(error?.error || t('edit_message_failed') || 'Failed to edit message.');
+    }finally{
+      saveBtn.disabled = false;
+      saveBtn.textContent = originalLabel;
+    }
+  };
+  saveBtn.addEventListener('click', (ev)=>{ ev.preventDefault(); void doSave(); });
+  textarea.addEventListener('keydown', (ev)=>{
+    if((ev.metaKey || ev.ctrlKey) && ev.key === 'Enter'){
+      ev.preventDefault();
+      void doSave();
+    }
+  });
+  setTimeout(()=>{
+    try{
+      textarea.focus();
+      textarea.selectionStart = textarea.value.length;
+      textarea.selectionEnd = textarea.value.length;
+    }catch(e){}
+  }, 0);
+}
+
+function openBlogCommentDeleteModal(commentId){
+  const { state, api, t, updateBlogCommentCountState } = getDesktopShared();
+  const blogId = state.selectedBlogId;
+  if(!blogId || !commentId) return;
+  const comment = (state.blogComments?.[blogId] || []).find(entry=>entry?.id === commentId);
+  if(!comment || comment.author !== state.user?.uuid) return;
+  closeBlogCommentEditModal();
+  closeBlogCommentDeleteModal();
+  const backdrop = document.createElement('div');
+  backdrop.className = 'message-edit-backdrop';
+  const modal = document.createElement('div');
+  modal.className = 'message-edit-modal message-delete-modal window';
+  const title = document.createElement('h3');
+  title.textContent = t('delete_message') || 'Delete message';
+  const desc = document.createElement('p');
+  desc.textContent = t('delete_message_confirm') || 'Are you sure you want to delete this message?';
+  const previewText = formatBlogCommentSnippet(comment) || (Array.isArray(comment.attachments) && comment.attachments.length ? t('message_contains_attachment') || 'This message includes an attachment.' : '');
+  let preview = null;
+  if(previewText){
+    preview = document.createElement('div');
+    preview.className = 'message-delete-preview';
+    preview.textContent = previewText;
+  }
+  const actions = document.createElement('div');
+  actions.className = 'message-edit-actions';
+  const cancelBtn = document.createElement('button');
+  cancelBtn.className = 'btn btn-muted';
+  cancelBtn.textContent = t('cancel') || 'Cancel';
+  const deleteBtn = document.createElement('button');
+  deleteBtn.className = 'btn btn-danger';
+  deleteBtn.textContent = t('delete_message') || t('delete') || 'Delete';
+  actions.appendChild(cancelBtn);
+  actions.appendChild(deleteBtn);
+  modal.appendChild(title);
+  modal.appendChild(desc);
+  if(preview) modal.appendChild(preview);
+  modal.appendChild(actions);
+  backdrop.appendChild(modal);
+  document.body.appendChild(backdrop);
+  activeBlogCommentDeleteModal = backdrop;
+  const close = ()=>{ if(activeBlogCommentDeleteModal === backdrop){ closeBlogCommentDeleteModal(); } };
+  const escHandler = (ev)=>{
+    if(ev.key === 'Escape'){
+      ev.preventDefault();
+      close();
+    }
+  };
+  backdrop._escHandler = escHandler;
+  document.addEventListener('keydown', escHandler);
+  backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
+  cancelBtn.addEventListener('click', (ev)=>{ ev.preventDefault(); close(); });
+  const doDelete = async ()=>{
+    const originalText = deleteBtn.textContent;
+    deleteBtn.disabled = true;
+    deleteBtn.textContent = t('deleting') || 'Deleting...';
+    try{
+      const res = await api(`/blog-comments/${encodeURIComponent(commentId)}`, 'DELETE');
+      if(res?.comment) replaceBlogCommentInState(blogId, res.comment);
+      updateBlogCommentCountState(blogId, Number.isFinite(res?.commentsCount) ? res.commentsCount : (state.blogComments?.[blogId] || []).length);
+      const pending = getPendingBlogCommentReply();
+      if(pending?.commentId === commentId) clearPendingBlogCommentReply({ blogId });
+      updateBlogCommentsHeader();
+      close();
+      await renderBlogComments(blogId);
+    }catch(error){
+      alert(error?.error || t('delete_failed') || 'Delete failed');
+    }finally{
+      deleteBtn.disabled = false;
+      deleteBtn.textContent = originalText;
+    }
+  };
+  deleteBtn.addEventListener('click', (ev)=>{ ev.preventDefault(); void doDelete(); });
+  setTimeout(()=>{ try{ deleteBtn.focus(); }catch(e){} }, 0);
+}
+
+async function editBlogComment(commentId){
+  openBlogCommentEditModal(commentId);
+}
+
+async function deleteBlogComment(commentId){
+  openBlogCommentDeleteModal(commentId);
+}
+
+async function toggleBlogCommentReaction(commentId, emoji=BLOG_COMMENT_REACTION_EMOJI){
+  const { state, api, t } = getDesktopShared();
+  const blogId = state.selectedBlogId;
+  if(!blogId || !commentId) return;
+  try{
+    const res = await api(`/blog-comments/${encodeURIComponent(commentId)}/react`, 'POST', { emoji });
+    if(res?.comment) replaceBlogCommentInState(blogId, res.comment);
+    await renderBlogComments(blogId);
+  }catch(error){
+    alert(error?.error || t('reaction_failed') || 'Reaction update failed');
+  }
+}
+
+async function renderBlogComments(blogId, opts={}){
   const {
     state,
     t,
-    getOrderedBlogComments,
-    getVisibleBlogComments,
     getUser,
     attachMiniProfilesBySelector,
     attachBottomLoadMore,
@@ -455,25 +981,65 @@ async function renderBlogComments(blogId){
     historyEl.innerHTML = `<div class="blog-comments-empty">${t('select_blog') || 'Select a blog to view comments'}</div>`;
     return;
   }
-  const orderedComments = getOrderedBlogComments(blogId);
+  const orderedComments = Array.isArray(state.blogComments?.[blogId]) ? state.blogComments[blogId].slice().sort((a,b)=> Number(a?.ts || 0) - Number(b?.ts || 0)) : [];
   if(!orderedComments.length){
     historyEl.innerHTML = `<div class="blog-comments-empty">${t('no_comments') || 'No comments yet'}</div>`;
     return;
   }
-  const visibleComments = getVisibleBlogComments(blogId);
-  const pieces = await Promise.all(visibleComments.map(async comment=>{
-    try{
-      const user = await getUser(comment.author);
-      return buildBlogCommentHtml(comment, user);
-    }catch(err){
-      return buildBlogCommentHtml(comment, { uuid: comment.author });
-    }
+  const previousScrollTop = historyEl.scrollTop;
+  const tree = buildBlogCommentTree(orderedComments);
+  const authors = Array.from(new Set(orderedComments.map(comment=>comment?.author).filter(Boolean)));
+  const userPairs = await Promise.all(authors.map(async authorId=>{
+    try{ return [authorId, await getUser(authorId)]; }catch(err){ return [authorId, { uuid: authorId }]; }
   }));
-  historyEl.innerHTML = pieces.join('');
+  const userMap = new Map(userPairs);
+  const rootThreads = tree.roots.slice().sort((a,b)=> Number(b?.ts || 0) - Number(a?.ts || 0));
+  const visibleThreads = rootThreads.slice(0, getBlogCommentsVisibleCount(blogId));
+  historyEl.innerHTML = visibleThreads.map(comment=> buildBlogCommentHtml(comment, tree, userMap)).join('');
   attachMiniProfilesBySelector(historyEl, '.message .avatar[data-uuid]');
-  historyEl.scrollTop = 0;
+  attachMiniProfilesBySelector(historyEl, '.msg-author[data-uuid]');
+  historyEl.querySelectorAll('.blog-comment-reply-trigger').forEach(button=>{
+    button.addEventListener('click', ev=>{
+      ev.preventDefault();
+      ev.stopPropagation();
+      startBlogCommentReply(button.dataset.commentId || '');
+    });
+  });
+  historyEl.querySelectorAll('.blog-comment-edit-trigger').forEach(button=>{
+    button.addEventListener('click', ev=>{
+      ev.preventDefault();
+      ev.stopPropagation();
+      editBlogComment(button.dataset.commentId || '');
+    });
+  });
+  historyEl.querySelectorAll('.blog-comment-delete-trigger').forEach(button=>{
+    button.addEventListener('click', ev=>{
+      ev.preventDefault();
+      ev.stopPropagation();
+      deleteBlogComment(button.dataset.commentId || '');
+    });
+  });
+  historyEl.querySelectorAll('.blog-comment-like-btn').forEach(button=>{
+    button.addEventListener('click', ev=>{
+      ev.preventDefault();
+      ev.stopPropagation();
+      toggleBlogCommentReaction(button.dataset.commentId || '', button.dataset.emoji || BLOG_COMMENT_REACTION_EMOJI);
+    });
+  });
+  if(opts.focusCommentId){
+    const target = historyEl.querySelector(`.blog-comment-fragment[data-comment-id="${CSS.escape(opts.focusCommentId)}"]`);
+    if(target){
+      try{ target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }catch(e){ target.scrollIntoView(); }
+      target.classList.add('reply-highlight');
+      setTimeout(()=> target.classList.remove('reply-highlight'), 1800);
+    }
+  }else if(opts.scrollToTop){
+    historyEl.scrollTop = 0;
+  }else{
+    historyEl.scrollTop = previousScrollTop;
+  }
   attachBottomLoadMore(historyEl, {
-    canLoadMore: ()=> getVisibleBlogComments(blogId).length < orderedComments.length,
+    canLoadMore: ()=> getBlogCommentsVisibleCount(blogId) < rootThreads.length,
     loadingMessage: t('loading_more_comments') || 'Loading more comments',
     loadingClass: 'blog-comments-load-more chat-loading',
     onLoadMore: async ()=>{
@@ -525,32 +1091,13 @@ async function deleteBlog(blogId, containerEl){
   }
 }
 
-function buildBlogCommentHtml(comment, user){
-  const { escapeHtmlAttr, escapeHtml, formatTimestamp, renderMarkdown } = getDesktopShared();
-  const safeId = escapeHtmlAttr(comment.id || '');
-  const photo = (user && user.profile && user.profile.photo) ? user.profile.photo : '/import/defaultProfile.jpg';
-  const safePhoto = escapeHtmlAttr(photo || '/import/defaultProfile.jpg');
-  const name = escapeHtml((user && (user.name || user.uuid)) || comment.author || 'user');
-  const time = escapeHtml(formatTimestamp(comment.ts));
-  const safeAuthorUuid = escapeHtmlAttr(comment.author || (user && user.uuid) || '');
-  return `
-    <div class="message blog-comment" data-comment-id="${safeId}">
-      <div class="msg-meta">
-        <img class="avatar" data-uuid="${safeAuthorUuid}" src="${safePhoto}" alt="${name}" />
-        <div class="msg-author">${name}</div>
-        <div class="msg-meta-right">
-          <div class="msg-time">${time}</div>
-        </div>
-      </div>
-      <div class="msg-text">${renderMarkdown(comment.text||'')}</div>
-    </div>`;
-}
-
 function wireBlogCommentInput(){
   const shared = getDesktopShared();
-  const { state, api } = shared;
+  const { state, api, uploadFile } = shared;
   const sendBtn = document.getElementById('blog-comment-send');
   const input = document.getElementById('blog-comment-input');
+  const attachBtn = document.getElementById('blog-comment-attach-btn');
+  const fileInput = document.getElementById('blog-comment-file-input');
   if(!sendBtn || !input) return;
   if(input.dataset.blogDraftBound !== '1'){
     input.dataset.blogDraftBound = '1';
@@ -559,28 +1106,71 @@ function wireBlogCommentInput(){
       writeLocalDraft(shared, getBlogCommentDraftScope(state.selectedBlogId), 'text', input.value);
     });
   }
+  const submitComment = async ({ text='', attachments=[] }={})=>{
+    const blogId = state.selectedBlogId;
+    if(!blogId) return null;
+    const payload = {};
+    const trimmedText = String(text || '').trim();
+    if(trimmedText) payload.text = trimmedText;
+    if(Array.isArray(attachments) && attachments.length) payload.attachments = attachments;
+    const replyMeta = getPendingBlogCommentReply();
+    if(replyMeta && replyMeta.blogId === blogId) payload.replyTo = replyMeta.commentId;
+    if(!payload.text && !payload.attachments?.length) return null;
+    const res = await api(`/blogs/${encodeURIComponent(blogId)}/comments`, 'POST', payload);
+    if(!state.blogComments) state.blogComments = {};
+    if(!state.blogComments[blogId]) state.blogComments[blogId] = [];
+    state.blogComments[blogId].push(res.comment);
+    getDesktopShared().updateBlogCommentCountState(blogId, Number.isFinite(res?.commentsCount) ? res.commentsCount : state.blogComments[blogId].length);
+    clearPendingBlogCommentReply({ blogId });
+    updateBlogCommentsHeader();
+    await renderBlogComments(blogId, { focusCommentId: res?.comment?.id || '' });
+    return res;
+  };
   const handler = async ()=>{
     const blogId = state.selectedBlogId;
     if(!blogId) return;
     const text = input.value.trim();
     if(!text) return;
     sendBtn.disabled = true;
+    if(attachBtn) attachBtn.disabled = true;
     try{
-      const res = await api(`/blogs/${encodeURIComponent(blogId)}/comments`, 'POST', { text });
-      if(!state.blogComments) state.blogComments = {};
-      if(!state.blogComments[blogId]) state.blogComments[blogId] = [];
-      state.blogComments[blogId].push(res.comment);
-      getDesktopShared().updateBlogCommentCountState(blogId, Number.isFinite(res?.commentsCount) ? res.commentsCount : state.blogComments[blogId].length);
+      await submitComment({ text });
       clearLocalDraft(shared, getBlogCommentDraftScope(blogId), 'text');
       input.value = '';
       try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
-      await renderBlogComments(blogId);
     }catch(e){
       alert(e.error || 'Failed to send comment');
     }finally{
       sendBtn.disabled = !state.selectedBlogId;
+      if(attachBtn) attachBtn.disabled = !state.selectedBlogId;
     }
   };
+  if(attachBtn && fileInput && attachBtn.dataset.blogCommentAttachBound !== '1'){
+    attachBtn.dataset.blogCommentAttachBound = '1';
+    attachBtn.addEventListener('click', ()=> fileInput.click());
+    fileInput.addEventListener('change', async ev=>{
+      const file = ev.target.files && ev.target.files[0];
+      if(!file || !state.selectedBlogId) return;
+      try{
+        const uploaded = await uploadFile(file);
+        const url = uploaded?.url || '';
+        if(!url) throw new Error('upload failed');
+        const label = uploaded?.name || file.name || 'image';
+        const insertion = `![${label}](${url})`;
+        try{ input.focus(); }catch(e){}
+        const start = Number.isFinite(input.selectionStart) ? input.selectionStart : input.value.length;
+        const end = Number.isFinite(input.selectionEnd) ? input.selectionEnd : input.value.length;
+        input.value = `${input.value.slice(0, start)}${insertion}${input.value.slice(end)}`;
+        const nextPos = start + insertion.length;
+        try{ input.setSelectionRange(nextPos, nextPos); }catch(e){}
+        try{ input.dispatchEvent(new Event('input', { bubbles: true })); }catch(e){}
+      }catch(error){
+        alert(error?.error || 'Failed to attach image');
+      }finally{
+        fileInput.value = '';
+      }
+    });
+  }
   sendBtn.addEventListener('click', handler);
   input.addEventListener('keydown', (ev)=>{
     if(ev.key === 'Enter' && !ev.shiftKey){ ev.preventDefault(); handler(); }
@@ -591,13 +1181,19 @@ export async function renderBlogNewPage(el){
   const shared = getDesktopShared();
   const { state, t, uploadFile, insertAtCursor, qs, api, renderRoute, escapeHtml, renderMarkdown } = shared;
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
-  const blogDraftScope = getBlogNewDraftScope();
-  const draftTitle = readLocalDraft(shared, blogDraftScope, 'title') ?? '';
-  const draftMarkdown = readLocalDraft(shared, blogDraftScope, 'markdown') ?? '';
+  const editorSession = getBlogEditorSession(shared);
+  const editingBlog = editorSession?.blogId ? (Array.isArray(state.blogs) ? state.blogs.find(entry=>entry.id === editorSession.blogId) : null) : null;
+  if(editorSession?.blogId && !editingBlog) clearBlogEditorSession(shared);
+  const activeEditingBlog = editorSession?.blogId ? (editingBlog || null) : null;
+  const blogDraftScope = activeEditingBlog ? getBlogEditDraftScope(activeEditingBlog.id) : getBlogNewDraftScope();
+  const draftTitle = readLocalDraft(shared, blogDraftScope, 'title') ?? (activeEditingBlog?.title || '');
+  const draftMarkdown = readLocalDraft(shared, blogDraftScope, 'markdown') ?? (activeEditingBlog?.markdown || '');
+  const heading = activeEditingBlog ? (t('edit') || 'Edit') : (t('post_blog') || (t('new') + ' ' + t('blogs')));
+  const publishLabel = activeEditingBlog ? (t('save') || 'Save') : (t('publish')||'Publish');
   el.innerHTML = `
     <div class="blog-new-layout">
       <div class="window blog-new-editor-panel">
-        <h3>${t('post_blog') || (t('new') + ' ' + t('blogs'))}</h3>
+        <h3>${heading}</h3>
         <div class="row" style="margin-top:8px">
           <label style="display:block;margin-bottom:4px">${t('title')}</label>
           <input id="blog-title" class="amethyst-input" style="width:100%" placeholder="${t('title')}" value="${escapeHtml(draftTitle)}" />
@@ -612,7 +1208,7 @@ export async function renderBlogNewPage(el){
           <span class="input-hint">![alt](data-url) will be inserted at cursor</span>
         </div>
         <div style="margin-top:12px;display:flex;gap:8px">
-          <button id="blog-publish" class="btn">${t('publish')||'Publish'}</button>
+          <button id="blog-publish" class="btn">${publishLabel}</button>
           <button id="blog-cancel" class="btn">${t('back')}</button>
         </div>
       </div>
@@ -628,14 +1224,16 @@ export async function renderBlogNewPage(el){
     if(!previewEl) return;
     const title = titleInput?.value.trim() || (t('title') || 'Title');
     const markdown = ta?.value || '';
+    const editedLabelText = t('edited_label') || '(edited)';
+    const editedLabel = activeEditingBlog?.editedTs ? `<span class="blog-edited-label muted">${escapeHtml(editedLabelText)}</span>` : '';
     previewEl.innerHTML = `
       <div class="blog-entry blog-entry-preview">
         <div class="blog-header">
           <div class="blog-author" data-author-uuid="${escapeHtml(state.user?.uuid || '')}">
             <img class="blog-author-pic" src="${escapeHtml(state.user?.profile?.photo || '/import/defaultProfile.jpg')}" alt="author" />
-            <span class="blog-author-name">${escapeHtml(state.user?.name || state.user?.uuid || 'You')}</span>
+            <div class="blog-author-meta"><span class="blog-author-name">${escapeHtml(state.user?.name || state.user?.uuid || 'You')}</span></div>
           </div>
-          <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(title)}</strong></div>
+          <div class="blog-title-wrap"><strong class="blog-title">${escapeHtml(title)}</strong>${editedLabel}</div>
         </div>
         <div class="blog-body">${renderMarkdown(markdown)}</div>
       </div>`;
@@ -662,14 +1260,19 @@ export async function renderBlogNewPage(el){
     }catch(e){ alert('upload failed'); }
   });
   renderPreview();
-  qs('#blog-cancel').addEventListener('click', ()=>{ location.hash = '#blogs'; renderRoute(); });
+  qs('#blog-cancel').addEventListener('click', ()=>{ clearBlogEditorSession(shared); location.hash = '#blogs'; renderRoute(); });
   qs('#blog-publish').addEventListener('click', async ()=>{
     const title = qs('#blog-title').value.trim(); const md = qs('#blog-md').value;
     if(!title){ alert(t('title')); return; }
     try{
-      await api('/blogs','POST',{ title, markdown: md });
+      if(activeEditingBlog){
+        await api(`/blogs/${encodeURIComponent(activeEditingBlog.id)}/edit`, 'POST', { title, markdown: md });
+      }else{
+        await api('/blogs','POST',{ title, markdown: md });
+      }
       clearLocalDraft(shared, blogDraftScope, 'title');
       clearLocalDraft(shared, blogDraftScope, 'markdown');
+      clearBlogEditorSession(shared);
       location.hash = '#blogs';
       renderRoute();
     }catch(e){ alert(e.error||'failed'); }

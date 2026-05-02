@@ -414,6 +414,7 @@ export function openBlogActionModal(blogId, options={}){
 	const isPinned = !!options.isPinned;
 	addActionButton(isPinned ? (t('unpin_blog') || 'Unpin blog') : (t('pin_blog') || 'Pin blog'), 'pin');
 	if(state.user && state.user.uuid === blog.author){
+		addActionButton(t('edit') || 'Edit', 'edit');
 		addActionButton(t('delete_blog_action') || 'Delete blog', 'delete', 'btn btn-danger room-settings-nav-btn message-action-list-btn');
 	}
 	modal.appendChild(title);
@@ -442,6 +443,11 @@ export function openBlogActionModal(blogId, options={}){
 		if(action === 'pin'){
 			close();
 			if(typeof options.onPinToggle === 'function') await options.onPinToggle(normalizedBlogId);
+			return;
+		}
+		if(action === 'edit'){
+			close();
+			if(typeof options.onEdit === 'function') await options.onEdit(normalizedBlogId);
 			return;
 		}
 		if(action === 'delete'){
