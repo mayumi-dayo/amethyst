@@ -262,9 +262,9 @@
   "emoji_category_objects": "オブジェクト",
   "emoji_category_symbols": "記号",
   "emoji_category_flags": "旗",
-  "emoji_recents_empty": "最近使った絵文字はまだありません"
-  ,
+  "emoji_recents_empty": "最近使った絵文字はまだありません",
   "loading": "読み込み中...",
   "loading_more_messages": "メッセージをさらに読み込んでいます",
-  "welcome_to_channel": "＃{channel} へようこそ！"
+  "welcome_to_channel": "＃{channel} へようこそ！",
+    "about": "このプラットフォームについて"
 }

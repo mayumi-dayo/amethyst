@@ -263,8 +263,7 @@
   "is_typing": "is typing",
   "are_typing": "are typing",
   "and": "and",
-  "others": "others"
-  ,
+  "others": "others",
   "emoji_category_people": "People",
   "emoji_category_recents": "Recents",
   "emoji_category_nature": "Nature",
@@ -274,9 +273,9 @@
   "emoji_category_objects": "Objects",
   "emoji_category_symbols": "Symbols",
   "emoji_category_flags": "Flags",
-  "emoji_recents_empty": "No recent emojis yet"
-  ,
+  "emoji_recents_empty": "No recent emojis yet",
   "loading": "Loading...",
   "loading_more_messages": "loading more messages",
-  "welcome_to_channel": "Welcome to # {channel}!"
+  "welcome_to_channel": "Welcome to # {channel}!",
+  "about": "About"
 }

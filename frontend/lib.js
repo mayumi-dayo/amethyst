@@ -107,9 +107,7 @@ async function loadLang(lang){
     }
     CURRENT = Object.assign({}, LOADED.en || {}, LOADED[lang] || {});
   }catch(e){
-    const fallback = (lang === 'ja')
-      ? await (await fetch('/i18n/ja.json').catch(()=>({ json: async()=>({}) }))).json()
-      : await (await fetch('/i18n/en.json').catch(()=>({ json: async()=>({}) }))).json();
+    const fallback = await (await fetch('/i18n/en.json').catch(()=>({ json: async()=>({}) }))).json();
     LOADED[lang] = fallback || {};
     if(!LOADED.en){
       try{
@@ -128,7 +126,7 @@ export function t(key){
 }
 
 export function langEmoji(lang){
-  const map = { en: 'CA', ja: 'JP', zh: 'CN', tl: 'PH' };
+  const map = { en: 'CA', 'fr-CA': 'CA', fr: 'FR', ja: 'JP', zh: 'CN', tl: 'PH' };
   const code = (map[lang] || lang || 'US').toUpperCase();
   if(code.length !== 2) return '';
   const a = 0x1F1E6 + (code.charCodeAt(0) - 65);

@@ -74,7 +74,7 @@ export async function renderSettingsPage(el){
     <div id="panel-customisation" class="window room-settings-panel">
       <h3>${escapeHtml(t('customisation_panel') || 'Customisation')}</h3>
   <div style="margin-top:6px">${themeLabel}: <select id="theme" class="amethyst-input">${themeOptions}</select></div>
-  <div style="margin-top:6px">${t('language')}: <span class="lang-row"><select id="lang" class="amethyst-input"><option value="en">🇨🇦 English</option><option value="ja">🇯🇵 日本語</option><option value="zh">🇨🇳 简体中文</option><option value="tl">🇵🇭 Tagalog</option></select></span></div>
+  <div style="margin-top:6px">${t('language')}: <span class="lang-row"><select id="lang" class="amethyst-input"><option value="en">🇨🇦 English</option><option value="fr">🇫🇷 Français</option><option value="fr-CA">🇨🇦 Français (Québec)</option><option value="ja">🇯🇵 日本語</option><option value="zh">🇨🇳 简体中文</option><option value="tl">🇵🇭 Tagalog</option></select></span></div>
       <div style="margin-top:8px;display:flex;align-items:center;gap:10px">
         <img id="settings-profile-thumb" src="${me.profile?.photo||'/import/defaultProfile.jpg'}" alt="profile" style="width:72px;height:72px;object-fit:cover;border:1px solid #ccc;display:inline-block"/>
         <div><button id="settings-edit-profile" class="btn">${t('edit_profile_button')||'Edit profile'}</button></div>
