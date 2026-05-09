@@ -78,6 +78,7 @@ import {
 import { renderMySpacePage, renderMySpaceEditPage } from '/mobile/myspace.mobile.js';
 import { renderFriendsPage } from '/mobile/friends.mobile.js';
 import { renderSettingsPage } from '/mobile/settings.mobile.js';
+import { openGroupChatCreateModal } from '/mobile/groupchat.mobile.js';
 import { initMobileGestures } from '/mobile/gestures.js';
 import {
   bindNotificationHandlers,
@@ -95,6 +96,7 @@ import {
   setSoundNotifyEnabledGlobal,
   updateRoomsAndMessagesTopbarIndicators
 } from '/universal/notif.js';
+import { ensureMarkdownAudioEventHandlers, escapeHtml, escapeHtmlAttr, renderMarkdown } from '/universal/markdown.js';
 import {
   emitActivity,
   bindTypingTelemetry,
@@ -1225,6 +1227,7 @@ async function init(){
   document.addEventListener('input', handleComposerTextareaInput, true);
   try{ updateRoomsAndMessagesTopbarIndicators(); }catch(e){}
   ensureReactionEventHandlers();
+  ensureMarkdownAudioEventHandlers();
 
   // language selector is injected into the login/register views; wiring is done in those renderers
 
@@ -1366,118 +1369,6 @@ async function refreshUserProfileData(uuid){
     console.warn('Failed to refresh profile for', uuid, e);
   }
   return null;
-}
-
-function escapeHtml(s=''){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-// escape for attribute values
-function escapeHtmlAttr(s=''){ return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
-
-// Minimal Markdown -> HTML renderer with safe escaping and limited features
-function renderMarkdown(md=''){
-  try{
-    const knownCodeBlockInfoStrings = new Set([
-      'bash','c','cpp','csharp','cs','css','dart','diff','go','graphql','haskell','html','ini','java','javascript','js','json',
-      'jsx','kotlin','kt','lua','markdown','md','objective-c','objc','patch','perl','php','plain','plaintext','powershell','ps1',
-      'py','python','r','rb','ruby','rs','rust','sass','scala','scss','shell','sh','sql','swift','text','toml','ts','tsx',
-      'typescript','xml','yaml','yml','zsh'
-    ]);
-    const renderMediaEmbed = (url, alt='')=>{
-      const normalizedUrl = String(url || '');
-      const safeUrl = escapeHtmlAttr(normalizedUrl);
-      const safeAlt = escapeHtmlAttr(alt);
-      if(/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i.test(normalizedUrl)){
-        return `<video controls preload="metadata" src="${safeUrl}" title="${safeAlt}"></video>`;
-      }
-      if(/\.(png|jpe?g|gif|webp|bmp|svg|avif)(\?.*)?$/i.test(normalizedUrl)){
-        return `<a class="md-image-link" href="${safeUrl}" target="_blank" rel="noopener noreferrer"><img src="${safeUrl}" alt="${safeAlt}" loading="lazy"/></a>`;
-      }
-      return '';
-    };
-    const renderInlineMarkdown = (value='')=>{
-      let inline = String(value || '');
-      inline = inline.replace(/\r\n?/g, '\n');
-      inline = inline.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      inline = inline.replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>');
-      inline = inline.replace(/\*([^\*]+)\*/g, '<em>$1</em>');
-      inline = inline.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url)=>{
-        const mediaHtml = renderMediaEmbed(String(url || ''), alt);
-        if(mediaHtml) return mediaHtml;
-        return `<a href="${escapeHtmlAttr(String(url || ''))}" target="_blank" rel="noopener noreferrer">${escapeHtml(alt || url || '')}</a>`;
-      });
-      inline = inline.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url)=> `<a href="${escapeHtmlAttr(String(url || ''))}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`);
-      inline = inline.replace(/(?<!["'>])(https?:\/\/|ftp:\/\/)([^\s<>"]+)/gi, (match, protocol, rest)=>{
-        const fullUrl = protocol + rest;
-        const mediaHtml = renderMediaEmbed(fullUrl);
-        if(mediaHtml) return mediaHtml;
-        return `<a href="${escapeHtmlAttr(fullUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fullUrl)}</a>`;
-      });
-      return inline.replace(/\n/g,'<br/>');
-    };
-    const buildSpoilerHtml = (value='')=>{
-      const spoilerBody = renderInlineMarkdown(value);
-      const mediaClass = /class="md-image-link"|<video\b/i.test(spoilerBody) ? ' md-spoiler-media' : '';
-      return `<span class="md-spoiler${mediaClass}" tabindex="0" role="button" aria-expanded="false" aria-label="Reveal spoiler"><span class="md-spoiler-content">${spoilerBody}</span></span>`;
-    };
-    // base escape to neutralize raw HTML
-    let s = String(md);
-    s = s.replace(/\r\n?/g, '\n');
-    s = s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    const codeBlocks = [];
-    s = s.replace(/```([^\n`]*)\n?([\s\S]*?)```/g, (m, infoLine, code)=>{
-      const index = codeBlocks.length;
-      const normalizedInfoLine = String(infoLine || '');
-      const trimmedInfo = normalizedInfoLine.trim().toLowerCase();
-      let normalizedCode = String(code || '').replace(/\r\n?/g, '\n');
-      if(normalizedInfoLine && !knownCodeBlockInfoStrings.has(trimmedInfo)){
-        normalizedCode = `${normalizedInfoLine}\n${normalizedCode}`;
-      }
-      normalizedCode = normalizedCode.replace(/^\n+|\n+$/g, '');
-      codeBlocks.push(`<pre><code>${normalizedCode}</code></pre>`);
-      return `\u0000CODEBLOCK${index}\u0000`;
-    });
-    const spoilers = [];
-    s = s.replace(/\|\|([\s\S]+?)\|\|/g, (m, value)=>{
-      const index = spoilers.length;
-      spoilers.push(buildSpoilerHtml(value));
-      return `\u0000SPOILER${index}\u0000`;
-    });
-    // small text and headings at start of line
-    s = s.replace(/(^|\n)-#\s+(.+?)(?=\n|$)/g, '$1<small class="muted">$2</small>');
-    s = s.replace(/(^|\n)###\s+(.+?)(?=\n|$)/g, '$1<h3>$2</h3>');
-    s = s.replace(/(^|\n)##\s+(.+?)(?=\n|$)/g, '$1<h2>$2</h2>');
-    s = s.replace(/(^|\n)#\s+(.+?)(?=\n|$)/g, '$1<h1>$2</h1>');
-    // bold and italic
-    s = s.replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>');
-    s = s.replace(/\*([^\*]+)\*/g, '<em>$1</em>');
-    // images (and videos using common extensions) ![alt](url)
-    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (m, alt, url)=>{
-      const u = String(url||'');
-      const mediaHtml = renderMediaEmbed(u, alt);
-      if(mediaHtml) return mediaHtml;
-      const safeUrl = escapeHtmlAttr(u);
-      return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${escapeHtml(alt || u)}</a>`;
-    });
-    // links [text](url)
-    s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, text, url)=>{
-      const u = String(url||'');
-      return `<a href="${escapeHtmlAttr(u)}" target="_blank" rel="noopener noreferrer">${escapeHtml(text)}</a>`;
-    });
-    // auto-linkify plain URLs (http, https, ftp)
-    // Use a placeholder to avoid re-processing already-linked URLs
-    const urlPattern = /(?<!["'>])(https?:\/\/|ftp:\/\/)([^\s<>"]+)/gi;
-    s = s.replace(urlPattern, (match, protocol, rest) => {
-      const fullUrl = protocol + rest;
-      const mediaHtml = renderMediaEmbed(fullUrl);
-      if(mediaHtml) return mediaHtml;
-      return `<a href="${escapeHtmlAttr(fullUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(fullUrl)}</a>`;
-    });
-    // paragraphs: split on double newline, convert single newline to <br/>
-    const parts = s.split(/\n{2,}/).map(p => `<p>${p.replace(/\n/g,'<br/>')}</p>`);
-    return parts.join('')
-      .replace(/\u0000SPOILER(\d+)\u0000/g, (m, index)=> spoilers[Number(index)] || '')
-      .replace(/<p>\s*\u0000CODEBLOCK(\d+)\u0000\s*<\/p>/g, (m, index)=> codeBlocks[Number(index)] || '')
-      .replace(/\u0000CODEBLOCK(\d+)\u0000/g, (m, index)=> codeBlocks[Number(index)] || '');
-  }catch(e){ return `<p>${escapeHtml(md)}</p>`; }
 }
 
 function autoResizeComposerTextarea(textarea){
@@ -3779,6 +3670,9 @@ async function renderDMSettings(el){
         <button id="dm-group-background-btn" class="btn">${t('change_background') || 'Change background'}</button>
         <button id="dm-group-background-clear" class="btn">${t('clear_background') || 'Clear background'}</button>
       </div>
+      <div style="margin-top:12px">
+        <button id="dm-group-add-member-btn" class="btn">${escapeHtml(t('add_member') || 'Add member')}</button>
+      </div>
       <p class="muted" style="margin-top:10px">${escapeHtml(t('group_chat_shared_background_note') || 'This background is shared with everyone in the group. Personal theme settings can still override or disable it for you.')}</p>
     </div>
   ` : '';
@@ -3946,6 +3840,7 @@ async function renderDMSettings(el){
     const groupBackgroundInput = qs('#dm-group-background-input');
     const groupBackgroundBtn = qs('#dm-group-background-btn');
     const groupBackgroundClear = qs('#dm-group-background-clear');
+    const groupAddMemberBtn = qs('#dm-group-add-member-btn');
     const dmSettingsHeaderTitle = qs('.room-settings-nav .settings-panel-title');
     const dmSettingsPanelTitle = qs('#mobile-dm-settings-panel-title');
     let groupCustomizeSaveTimer = null;
@@ -4046,6 +3941,42 @@ async function renderDMSettings(el){
       updateGroupBackgroundPreview();
       if(groupBackgroundInput) groupBackgroundInput.value = '';
       await persistGroupCustomize({ background: null });
+    });
+    groupAddMemberBtn?.addEventListener('click', async ()=>{
+      const originalLabel = groupAddMemberBtn.textContent || (t('add_member') || 'Add member');
+      groupAddMemberBtn.disabled = true;
+      groupAddMemberBtn.textContent = `${originalLabel}...`;
+      try{
+        const friendsRes = await api('/friends', 'GET');
+        const existingMemberIds = new Set((Array.isArray(roomObj?.members) ? roomObj.members : []).filter(Boolean));
+        const eligibleFriends = (Array.isArray(friendsRes?.friends) ? friendsRes.friends : []).filter(friendId=> {
+          const normalizedFriendId = typeof friendId === 'string' ? friendId.trim() : '';
+          return normalizedFriendId && !existingMemberIds.has(normalizedFriendId);
+        });
+        openGroupChatCreateModal({
+          mode: 'add-members',
+          friendEntries: eligibleFriends,
+          titleText: t('add_member') || 'Add member',
+          submitLabel: t('add_member') || 'Add member',
+          emptyText: t('no_friends_to_add_group_chat') || 'No friends available to add.',
+          minSelection: 1,
+          onSubmit: async (selectedFriendIds)=>{
+            const nextMembers = Array.from(new Set([...(Array.isArray(roomObj?.members) ? roomObj.members : []), ...selectedFriendIds])).filter(Boolean);
+            const response = await api(`/rooms/${encodeURIComponent(targetRoomId)}/update`, 'POST', { members: nextMembers });
+            if(response?.room) roomObj = response.room;
+            else roomObj = Object.assign({}, roomObj || {}, { members: nextMembers });
+            return roomObj;
+          },
+          onCreated: async ()=>{
+            await renderDMSettings(el);
+          }
+        });
+      }catch(e){
+        alert(e?.error || e?.message || (t('update_failed') || 'Update failed'));
+      }finally{
+        groupAddMemberBtn.disabled = false;
+        groupAddMemberBtn.textContent = originalLabel;
+      }
     });
   }
 }

@@ -84,12 +84,15 @@ export async function hydrateGroupChatCard(cardEl, room, options={}){
 	const details = await getGroupChatDisplayParts(room, { includeCurrentUser: true });
 	const roomName = room.name || details.fallbackName;
 	const memberCount = details.memberIds.length;
-	const subtitleNames = details.names.slice(0, 4).join(', ');
+	const preferredUser = details.users.find(user=> user?.uuid && user.uuid !== state.user?.uuid) || details.users[0] || null;
 	if(titleEl) titleEl.textContent = roomName;
-	if(statusEl) statusEl.textContent = subtitleNames || `${memberCount} members`;
+	if(statusEl) statusEl.textContent = `${memberCount} members`;
 	cardEl.dataset.displayName = roomName;
+	cardEl.style.removeProperty('--friend-nameplate-url');
+	cardEl.style.setProperty('--friend-nameplate-active', '0');
+	cardEl.removeAttribute('data-mini-profile-uuid');
+	cardEl.removeAttribute('data-uuid');
 	if(avatarEl){
-		const preferredUser = details.users.find(user=> user?.uuid && user.uuid !== state.user?.uuid) || details.users[0] || null;
 		avatarEl.src = room.icon || preferredUser?.profile?.photo || '/import/defaultProfile.jpg';
 	}
 }
@@ -123,7 +126,7 @@ async function buildNewGroupChatName(memberIds){
 
 function buildFriendNameCard(friendId){
 	return `
-		<label class="group-chat-friend-card" data-uuid="${friendId}">
+		<label class="group-chat-friend-card" data-uuid="${friendId}" data-mini-profile-click-disabled="1">
 			<img class="avatar" src="/import/defaultProfile.jpg" alt="" />
 			<div class="friend-meta">
 				<span class="friend-name">${friendId}</span>
@@ -135,10 +138,19 @@ function buildFriendNameCard(friendId){
 }
 
 export async function openGroupChatCreateModal(options={}){
-	const { t, api, state, getUser } = shared();
+	const { t, api, state, getUser, applyFriendNameplate } = shared();
 	const onCreated = typeof options.onCreated === 'function' ? options.onCreated : null;
+	const onSubmit = typeof options.onSubmit === 'function' ? options.onSubmit : null;
+	const mode = options.mode === 'add-members' ? 'add-members' : 'create';
 	const friendEntries = Array.isArray(options.friendEntries) ? options.friendEntries : [];
 	const friendIds = Array.from(new Set(friendEntries.map(entry=> normalizeFriendId(entry)).filter(Boolean)));
+	const minSelection = Number.isInteger(options.minSelection) ? Math.max(1, options.minSelection) : (mode === 'add-members' ? 1 : 2);
+	const titleText = String(options.titleText || (mode === 'add-members' ? (t('add_member') || 'Add member') : (t('new_group_chat') || 'New group chat')));
+	const submitLabel = String(options.submitLabel || (mode === 'add-members' ? (t('add_member') || 'Add member') : (t('create') || 'Create')));
+	const emptyText = String(options.emptyText || (t('friends_empty') || 'No friends available.'));
+	const minSelectionErrorText = String(options.minSelectionErrorText || (mode === 'add-members'
+		? (t('select_friend_to_add_group_chat') || 'Select at least one friend to add.')
+		: (t('select_more_friends_for_group_chat') || 'Select at least two friends.')));
 	closeGroupChatCreateModal();
 	const backdrop = document.createElement('div');
 	backdrop.className = 'message-edit-backdrop';
@@ -147,11 +159,11 @@ export async function openGroupChatCreateModal(options={}){
 	const header = document.createElement('div');
 	header.className = 'group-chat-create-header';
 	const title = document.createElement('h3');
-	title.textContent = t('new_group_chat') || 'New group chat';
+	title.textContent = titleText;
 	const createBtn = document.createElement('button');
 	createBtn.type = 'button';
 	createBtn.className = 'btn group-chat-create-submit';
-	createBtn.textContent = t('create') || 'Create';
+	createBtn.textContent = submitLabel;
 	createBtn.disabled = true;
 	header.appendChild(title);
 	header.appendChild(createBtn);
@@ -162,7 +174,7 @@ export async function openGroupChatCreateModal(options={}){
 	}else{
 		const empty = document.createElement('div');
 		empty.className = 'group-chat-create-empty';
-		empty.textContent = t('friends_empty') || 'No friends available.';
+		empty.textContent = emptyText;
 		list.appendChild(empty);
 	}
 	modal.appendChild(header);
@@ -173,7 +185,7 @@ export async function openGroupChatCreateModal(options={}){
 
 	const selectedIds = new Set();
 	const syncCreateState = ()=>{
-		createBtn.disabled = selectedIds.size < 2;
+		createBtn.disabled = selectedIds.size < minSelection;
 	};
 	const close = ()=>{ if(activeGroupChatModal === backdrop) closeGroupChatCreateModal(); };
 	const escHandler = (ev)=>{
@@ -203,17 +215,25 @@ export async function openGroupChatCreateModal(options={}){
 			if(avatarEl) avatarEl.src = user?.profile?.photo || '/import/defaultProfile.jpg';
 			if(nameEl) nameEl.textContent = user?.name || user?.uuid || friendId;
 			if(uuidEl) uuidEl.textContent = user?.uuid || friendId;
+			applyFriendNameplate(cardEl, user);
 		}catch(e){}
 	});
 	createBtn.addEventListener('click', async ()=>{
-		if(selectedIds.size < 2){
-			alert(t('select_more_friends_for_group_chat') || 'Select at least two friends.');
+		if(selectedIds.size < minSelection){
+			alert(minSelectionErrorText);
 			return;
 		}
 		createBtn.disabled = true;
 		const originalLabel = createBtn.textContent;
-		createBtn.textContent = `${t('create') || 'Create'}...`;
+		createBtn.textContent = `${submitLabel}...`;
 		try{
+			const chosenFriendIds = Array.from(selectedIds);
+			if(onSubmit){
+				const result = await onSubmit(chosenFriendIds);
+				close();
+				if(onCreated) await onCreated(result || null);
+				return;
+			}
 			const memberIds = [state.user?.uuid || '', ...Array.from(selectedIds)].filter(Boolean);
 			const name = await buildNewGroupChatName(memberIds);
 			const createdResp = await api('/rooms', 'POST', {

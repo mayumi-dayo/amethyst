@@ -534,6 +534,8 @@ export async function renderMessagesPage(el){
   el.querySelectorAll('#dm-members-side .friend[data-uuid]').forEach(fe=>{
     const uuid = fe.dataset.uuid || '';
     if(uuid) attachMiniProfileHover(fe, uuid);
+    const memberUser = selectedGroupUsers.find(user=> user?.uuid === uuid) || null;
+    if(memberUser) applyFriendNameplate(fe, memberUser);
   });
   const dmHeaderEl = el.querySelector('#dm-header');
   if(selectedConversation?.kind === 'direct' && dmHeaderEl && selectedConversation.uuid){

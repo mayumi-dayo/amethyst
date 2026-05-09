@@ -1,7 +1,7 @@
 const AUTH_LANGUAGE_OPTIONS = [
 	{ value: 'en', label: '🇨🇦 English' },
 	{ value: 'fr', label: '🇫🇷 Français' },
-	{ value: 'fr-CA', label: '🇨🇦 Français (Canada)' },
+	{ value: 'fr-CA', label: '🇨🇦 Français (Québec)' },
 	{ value: 'ja', label: '🇯🇵 日本語' },
 	{ value: 'zh', label: '🇨🇳 简体中文' },
 	{ value: 'tl', label: '🇵🇭 Tagalog' }

@@ -166,4 +166,11 @@ body.mobile-app .message-action-modal{max-width:420px}
 body.mobile-app .message-action-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
 body.mobile-app .message-action-list-btn{width:100%;text-align:left}
 body.mobile-app .group-chat-create-modal{min-width:0;width:min(100%,600px)}
+body.mobile-app .md-audio-player .md-audio-controls{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:'current scrubber duration' 'toggle meta download';align-items:center;row-gap:8px;column-gap:8px}
+body.mobile-app .md-audio-player .md-audio-current{grid-area:current}
+body.mobile-app .md-audio-player .md-audio-scrubber{grid-area:scrubber;width:100%}
+body.mobile-app .md-audio-player .md-audio-duration{grid-area:duration}
+body.mobile-app .md-audio-player .md-audio-toggle{grid-area:toggle;justify-self:start}
+body.mobile-app .md-audio-player .md-audio-meta{grid-area:meta;justify-self:end}
+body.mobile-app .md-audio-player .md-audio-download{grid-area:download;justify-self:end}
 body.mobile-app textarea{font-size:16px}

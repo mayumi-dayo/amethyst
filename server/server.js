@@ -11,6 +11,7 @@ const bcrypt = require('bcryptjs');
 const requestIp = require('request-ip');
 const fetch = require('node-fetch');
 const multer = require('multer');
+const musicMetadata = require('music-metadata');
 const WebSocket = require('ws');
 const webpush = require('web-push');
 const { createAppStateStore } = require('./storage');
@@ -155,6 +156,29 @@ function getBooleanConfigValue(...values){
   return null;
 }
 
+function parseByteSizeConfigValue(...values){
+  for(const value of values){
+    if(value === undefined || value === null || value === '') continue;
+    if(typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.floor(value);
+    const normalized = String(value).trim().toLowerCase();
+    if(!normalized) continue;
+    const match = normalized.match(/^(\d+(?:\.\d+)?)\s*(b|kb|mb|gb)?$/i);
+    if(!match) continue;
+    const amount = Number(match[1]);
+    if(!Number.isFinite(amount) || amount < 0) continue;
+    const unit = (match[2] || 'b').toLowerCase();
+    const multiplier = unit === 'gb'
+      ? 1024 * 1024 * 1024
+      : unit === 'mb'
+        ? 1024 * 1024
+        : unit === 'kb'
+          ? 1024
+          : 1;
+    return Math.floor(amount * multiplier);
+  }
+  return null;
+}
+
 function resolveConfigPath(filePath){
   const normalized = getStringConfigValue(filePath);
   if(!normalized) return '';
@@ -218,6 +242,7 @@ const VOICE_TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, 
 const VOICE_BRIDGE_RETRY_MS = getNumberConfigValue(process.env.VOICE_BRIDGE_RETRY_MS, SERVER_CONF.voice_bridge_retry_ms, 5000);
 const CLIENT_CACHE_DATA = getBooleanConfigValue(process.env.CLIENT_CACHE_DATA, SERVER_CONF.client_cache_data) ?? true;
 const DEBUG_FRONTEND = getBooleanConfigValue(process.env.DEBUG_FRONTEND, process.env.DEBUG, SERVER_CONF.debug) ?? false;
+const MAX_FILE_UPLOAD_SIZE_BYTES = parseByteSizeConfigValue(process.env.MAX_FILE_UPLOAD_SIZE, SERVER_CONF.max_file_upload_size, 20 * 1024 * 1024);
 const PUSH_SUBJECT = getStringConfigValue(process.env.PUSH_SUBJECT, SERVER_CONF.push_subject, 'mailto:noreply@amethyst.local');
 const PUSH_PUBLIC_KEY = getStringConfigValue(process.env.PUSH_PUBLIC_KEY, SERVER_CONF.push_public_key, SERVER_CONF.vapid_public_key);
 const PUSH_PRIVATE_KEY = getStringConfigValue(process.env.PUSH_PRIVATE_KEY, SERVER_CONF.push_private_key, SERVER_CONF.vapid_private_key);
@@ -760,7 +785,7 @@ app.use('/uploads', express.static(UPLOAD_DIR));
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 }, // 20MB limit
+  limits: { fileSize: MAX_FILE_UPLOAD_SIZE_BYTES },
   fileFilter: function(req, file, cb){
     // Accept all types; validation of size/type can be added later if needed
     cb(null, true);
@@ -787,6 +812,65 @@ function findUploadRecordByMd5(db, md5){
     if(resolvedPath && fs.existsSync(resolvedPath)) return record;
   }
   return null;
+}
+
+function findUploadRecordByFilename(db, filename){
+  if(!filename) return null;
+  const normalizedFilename = path.basename(String(filename || ''));
+  if(!normalizedFilename) return null;
+  const uploads = ensureUploadsCollection(db);
+  for(const record of uploads){
+    if(!record || record.filename !== normalizedFilename) continue;
+    const resolvedPath = path.join(UPLOAD_DIR, normalizedFilename);
+    if(fs.existsSync(resolvedPath)) return record;
+  }
+  return null;
+}
+
+function getUploadFilenameFromUrl(urlValue){
+  if(typeof urlValue !== 'string' || !urlValue.trim()) return '';
+  try{
+    const parsed = new URL(urlValue, 'http://localhost');
+    if(!String(parsed.pathname || '').startsWith('/uploads/')) return '';
+    return path.basename(parsed.pathname || '');
+  }catch(e){
+    return '';
+  }
+}
+
+const uploadAudioMetadataCache = new Map();
+
+function pictureToDataUrl(picture){
+  if(!picture || !picture.data || !picture.data.length) return '';
+  const mimeType = typeof picture.format === 'string' && picture.format.trim()
+    ? picture.format.trim()
+    : 'image/jpeg';
+  return `data:${mimeType};base64,${Buffer.from(picture.data).toString('base64')}`;
+}
+
+async function getUploadAudioMetadata(record){
+  if(!record || !record.filename) return null;
+  const cacheKey = String(record.filename);
+  if(uploadAudioMetadataCache.has(cacheKey)) return uploadAudioMetadataCache.get(cacheKey);
+  const request = (async()=>{
+    try{
+      const filePath = path.join(UPLOAD_DIR, record.filename);
+      if(!fs.existsSync(filePath)) return null;
+      const parsed = await musicMetadata.parseFile(filePath, { skipCovers: false });
+      const common = parsed?.common || {};
+      const pictures = Array.isArray(common.picture) ? common.picture : [];
+      return {
+        title: typeof common.title === 'string' ? common.title.trim() : '',
+        artist: typeof common.artist === 'string' ? common.artist.trim() : '',
+        album: typeof common.album === 'string' ? common.album.trim() : '',
+        pictureUrl: pictureToDataUrl(pictures[0])
+      };
+    }catch(e){
+      return null;
+    }
+  })();
+  uploadAudioMetadataCache.set(cacheKey, request);
+  return request;
 }
 
 function createUploadRecord({ file, md5, filename, userId }){
@@ -1025,10 +1109,16 @@ function buildUnreadSummaryPayload(db, userId){
   Object.entries(userEntry.rooms).forEach(([roomId, roomEntry])=>{
     if(!roomEntry) return;
     const channels = {};
+    let recomputedTotal = 0;
     Object.entries(roomEntry.channels || {}).forEach(([chKey, value])=>{
-      if(Number(value) > 0) channels[chKey] = Number(value);
+      const count = Number(value) || 0;
+      if(count > 0){
+        channels[chKey] = count;
+        recomputedTotal += count;
+      }
     });
-    const total = Number(roomEntry.total) || 0;
+    const total = recomputedTotal;
+    if(Number(roomEntry.total) !== total) roomEntry.total = total;
     if(total > 0 || Object.keys(channels).length){
       out[roomId] = { total, channels };
     }
@@ -1046,8 +1136,10 @@ function updateUserFocusForSocket(socketId, userId, roomId, channel, isActive){
   }
   const userMap = activeConversationsByUser.get(userId) || new Map();
   if(isActive){
-    socketSet.add(key);
-    userMap.set(key, (userMap.get(key) || 0) + 1);
+    if(!socketSet.has(key)){
+      socketSet.add(key);
+      userMap.set(key, (userMap.get(key) || 0) + 1);
+    }
   }else if(socketSet.has(key)){
     socketSet.delete(key);
     const prev = userMap.get(key) || 0;
@@ -1558,7 +1650,7 @@ io.on('connection', (socket) => {
     console.log(`\x1b[32msocket connected without auth user=unknown kind=${clientKind} ts=${connectionTs}\x1b[0m`);
     return;
   }
-  console.log(`\x1b[32m${connectionTs} : ${uid} connected kind=${clientKind}\x1b[0m`);
+  console.log(`\x1b[32m${connectionTs} : ${uid} connected type=${clientKind}\x1b[0m`);
   if(!isNotificationDaemonSocket){
     // mark activity immediately on connect
     try{
@@ -1792,7 +1884,7 @@ io.on('connection', (socket) => {
       typingStates.delete(socket.id);
     }
   const disconnectTs = formatLogTimestamp();
-  console.log(`\x1b[31m${disconnectTs} : ${uid || 'unknown'} disconnected kind=${clientKind}\x1b[0m`);
+  console.log(`\x1b[31m${disconnectTs} : ${uid || 'unknown'} disconnected type=${clientKind}\x1b[0m`);
     if(!isNotificationDaemonSocket) broadcastPresence();
   });
 });
@@ -2109,11 +2201,21 @@ app.post('/api/rooms/:id/update', authMiddleware, (req,res)=>{
   const db = readDB();
   const room = db.rooms.find(r=>r.id===req.params.id);
   if(!room) return res.status(404).json({ error:'room not found' });
+  const previousMembers = Array.isArray(room.members) ? room.members.map(memberId => String(memberId || '').trim()).filter(Boolean) : [];
+  const previousMemberSet = new Set(previousMembers);
   const payloadKeys = Object.keys(req.body || {});
+  const requestedMembers = Array.isArray(req.body?.members)
+    ? req.body.members.map(memberId => typeof memberId === 'string' ? memberId.trim() : '').filter(Boolean)
+    : null;
   const groupMemberCanEditSharedSettings = isGroupChatRoomForUser(room, req.userId)
     && payloadKeys.length > 0
     && payloadKeys.every(key => ['name', 'icon', 'background', 'banner'].includes(key));
-  if(!room.admins.includes(req.userId) && !groupMemberCanEditSharedSettings) return res.status(403).json({ error:'not admin' });
+  const groupMemberCanAddMembers = isGroupChatRoomForUser(room, req.userId)
+    && payloadKeys.length === 1
+    && payloadKeys[0] === 'members'
+    && Array.isArray(requestedMembers)
+    && previousMembers.every(memberId => requestedMembers.includes(memberId));
+  if(!room.admins.includes(req.userId) && !groupMemberCanEditSharedSettings && !groupMemberCanAddMembers) return res.status(403).json({ error:'not admin' });
   if(!Array.isArray(room.roles)) room.roles = [];
   ensureRoomHasAdminRole(room);
   if(!room.roleColors || typeof room.roleColors !== 'object') room.roleColors = {};
@@ -2186,6 +2288,17 @@ app.post('/api/rooms/:id/update', authMiddleware, (req,res)=>{
       if(!memberSet.has(memberId)) delete room.roleAssignments[memberId];
     });
   }
+  const joinedSystemMessages = [];
+  if(members!==undefined && Array.isArray(members) && previousMemberSet.size > 0 && Array.isArray(room.members)){
+    const emittedMemberIds = new Set();
+    room.members.forEach(memberId=>{
+      const normalizedMemberId = String(memberId || '').trim();
+      if(!normalizedMemberId || previousMemberSet.has(normalizedMemberId) || emittedMemberIds.has(normalizedMemberId)) return;
+      emittedMemberIds.add(normalizedMemberId);
+      const systemMessage = createMembershipSystemMessage(db, room, normalizedMemberId, 'member-joined');
+      if(systemMessage) joinedSystemMessages.push(systemMessage);
+    });
+  }
   if(Array.isArray(channels)){
     room.notificationChannel = normalizeRoomNotificationChannel(room, room.notificationChannel, req.userId);
     const prefs = Array.isArray(db.roomPrefs) ? db.roomPrefs : [];
@@ -2196,6 +2309,15 @@ app.post('/api/rooms/:id/update', authMiddleware, (req,res)=>{
   }
   syncRoomAdminState(room);
   writeDB(db);
+  if(joinedSystemMessages.length){
+    const changedUsers = new Set();
+    joinedSystemMessages.forEach(systemMessage=>{
+      const unreadUsers = applyUnreadForMessage(db, systemMessage, systemMessage.author || req.userId);
+      (Array.isArray(unreadUsers) ? unreadUsers : []).forEach(userId=> changedUsers.add(userId));
+      try{ io && io.to(room.id).emit('message', systemMessage); }catch(e){}
+    });
+    emitUnreadSummaryToUsers(Array.from(changedUsers), db);
+  }
   res.json({ room });
 });
 
@@ -2625,6 +2747,26 @@ app.post('/api/upload', authMiddleware, (req, res)=>{
     }catch(uploadError){
       res.status(500).json({ error: String(uploadError.message || uploadError) });
     }
+  });
+});
+
+app.get('/api/upload-metadata', authMiddleware, async (req, res)=>{
+  const filename = getUploadFilenameFromUrl(typeof req.query?.url === 'string' ? req.query.url : '');
+  if(!filename) return res.status(400).json({ error: 'invalid upload url' });
+  const db = readDB();
+  const record = findUploadRecordByFilename(db, filename);
+  if(!record) return res.status(404).json({ error: 'upload not found' });
+  const filePath = path.join(UPLOAD_DIR, filename);
+  let size = Number(record.size) || 0;
+  if(!(size > 0)){
+    try{ size = fs.statSync(filePath).size; }catch(e){ size = 0; }
+  }
+  const metadata = await getUploadAudioMetadata(record);
+  res.json({
+    url: record.url || `/uploads/${filename}`,
+    originalName: record.originalName || filename,
+    size,
+    metadata
   });
 });
 
