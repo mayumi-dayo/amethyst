@@ -130,6 +130,7 @@ function removeRoomArtifacts(db, roomId){
 	db.roomInvites = Array.isArray(db.roomInvites) ? db.roomInvites.filter(i=>i.roomId !== roomId) : [];
 	db.roomPrefs = Array.isArray(db.roomPrefs) ? db.roomPrefs.filter(pref=>pref.roomId !== roomId) : [];
 	db.rooms = Array.isArray(db.rooms) ? db.rooms.filter(r=>r.id !== roomId) : [];
+	pruneUnreadState(db, { roomIds: [roomId] });
 }
 
 function sanitizeIncomingChannels(input, currentChannels){
@@ -343,6 +344,92 @@ function ensureRoomUnreadEntry(db, userId, roomId){
 	return userEntry.rooms[roomId];
 }
 
+function getAllowedUnreadChannelKeysForRoom(room){
+	const allowed = new Set();
+	if(!room || typeof room !== 'object') return allowed;
+	const roomId = typeof room.id === 'string' ? room.id.trim() : '';
+	if(roomId.includes(':')){
+		allowed.add('dm');
+		allowed.add('__default__');
+		return allowed;
+	}
+	const channels = Array.isArray(room.channels) ? room.channels : [];
+	channels.forEach(channel=>{
+		if(!channel || typeof channel !== 'object') return;
+		const channelId = typeof channel.channel === 'string' && channel.channel.trim()
+			? channel.channel.trim()
+			: (typeof channel.id === 'string' && channel.id.trim() ? channel.id.trim() : '');
+		if(channelId) allowed.add(channelId);
+	});
+	return allowed;
+}
+
+function pruneUnreadState(db, options={}){
+	if(!db || typeof db !== 'object') return false;
+	const store = ensureUnreadStore(db);
+	const rooms = Array.isArray(db.rooms) ? db.rooms : [];
+	const roomsById = new Map(rooms.map(room=> [typeof room?.id === 'string' ? room.id : '', room]));
+	const targetUserIds = Array.isArray(options.userIds) && options.userIds.length
+		? new Set(options.userIds.map(userId=> String(userId || '').trim()).filter(Boolean))
+		: null;
+	const targetRoomIds = Array.isArray(options.roomIds) && options.roomIds.length
+		? new Set(options.roomIds.map(roomId=> String(roomId || '').trim()).filter(Boolean))
+		: null;
+	let changed = false;
+	Object.entries(store).forEach(([userId, userEntry])=>{
+		if(targetUserIds && !targetUserIds.has(userId)) return;
+		if(!userEntry || !userEntry.rooms || typeof userEntry.rooms !== 'object') return;
+		Object.keys(userEntry.rooms).forEach(roomId=>{
+			if(targetRoomIds && !targetRoomIds.has(roomId)) return;
+			const room = roomsById.get(roomId);
+			if(!room || !Array.isArray(room.members) || !room.members.includes(userId)){
+				delete userEntry.rooms[roomId];
+				changed = true;
+				return;
+			}
+			const roomEntry = userEntry.rooms[roomId];
+			if(!roomEntry || typeof roomEntry !== 'object'){
+				delete userEntry.rooms[roomId];
+				changed = true;
+				return;
+			}
+			if(!roomEntry.channels || typeof roomEntry.channels !== 'object') roomEntry.channels = {};
+			const allowedChannelKeys = getAllowedUnreadChannelKeysForRoom(room);
+			Object.keys(roomEntry.channels).forEach(channelKey=>{
+				const normalizedChannelKey = typeof channelKey === 'string' ? channelKey.trim() : '';
+				if(!normalizedChannelKey || !allowedChannelKeys.has(normalizedChannelKey)){
+					delete roomEntry.channels[channelKey];
+					changed = true;
+				}
+			});
+			let total = 0;
+			Object.entries(roomEntry.channels).forEach(([channelKey, value])=>{
+				const count = Number(value) || 0;
+				if(count > 0){
+					roomEntry.channels[channelKey] = count;
+					total += count;
+					return;
+				}
+				delete roomEntry.channels[channelKey];
+				changed = true;
+			});
+			if(Number(roomEntry.total) !== total){
+				roomEntry.total = total;
+				changed = true;
+			}
+			if(total <= 0){
+				delete userEntry.rooms[roomId];
+				changed = true;
+			}
+		});
+		if(userEntry.rooms && typeof userEntry.rooms === 'object' && Object.keys(userEntry.rooms).length === 0){
+			delete store[userId];
+			changed = true;
+		}
+	});
+	return changed;
+}
+
 function pruneRoomEntryIfEmpty(db, userId, roomId){
 	const store = ensureUnreadStore(db);
 	const userEntry = store[userId];
@@ -378,6 +465,7 @@ function clearUnreadForConversation(db, userId, roomId, channel){
 }
 
 function buildUnreadSummaryPayload(db, userId){
+	pruneUnreadState(db, { userIds: [userId] });
 	const store = ensureUnreadStore(db);
 	const userEntry = store[userId];
 	if(!userEntry || !userEntry.rooms) return { rooms: {} };
@@ -474,6 +562,7 @@ function registerRoomRoutes(app, deps){
 		room.admins = room.admins.filter(memberId=>memberId !== req.userId);
 		if(room.roleAssignments && typeof room.roleAssignments === 'object') delete room.roleAssignments[req.userId];
 		db.roomPrefs = Array.isArray(db.roomPrefs) ? db.roomPrefs.filter(pref=>!(pref.roomId === room.id && pref.userId === req.userId)) : [];
+		pruneUnreadState(db, { userIds: [req.userId], roomIds: [room.id] });
 		if(isGroupChat && room.members.length === 0){
 			removeRoomArtifacts(db, room.id);
 			writeDB(db);
@@ -485,7 +574,7 @@ function registerRoomRoutes(app, deps){
 		if(systemMessage){
 			const changedUsers = applyUnreadForMessage(db, systemMessage, req.userId);
 			try{ io && io.to(room.id).emit('message', systemMessage); }catch(err){}
-			emitUnreadSummaryToUsers(changedUsers, db);
+			emitUnreadSummaryToUsers(Array.from(new Set([req.userId, ...(Array.isArray(changedUsers) ? changedUsers : [])])), db);
 		}
 		return res.json({ ok: true, deleted: false, room });
 	});
@@ -517,6 +606,7 @@ module.exports = {
 	normalizeRoomOrderInput,
 	registerRoomRoutes,
 	removeRoomArtifacts,
+	pruneUnreadState,
 	sanitizeIncomingChannels,
 	sanitizeRoleColor,
 	sortRoomsByOrder,

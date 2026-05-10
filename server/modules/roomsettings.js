@@ -7,6 +7,7 @@ function registerRoomSettingsRoutes(app, deps){
 		io,
 		isGroupChatRoomForUser,
 		sanitizeIncomingChannels,
+		pruneUnreadState,
 		normalizeRoomNotificationChannel,
 		sanitizeRoleColor,
 		createMembershipSystemMessage,
@@ -21,6 +22,12 @@ function registerRoomSettingsRoutes(app, deps){
 		if(!room) return res.status(404).json({ error:'room not found' });
 		const previousMembers = Array.isArray(room.members) ? room.members.map(memberId => String(memberId || '').trim()).filter(Boolean) : [];
 		const previousMemberSet = new Set(previousMembers);
+		const previousChannelIds = new Set((Array.isArray(room.channels) ? room.channels : []).map(channel=>{
+			if(!channel || typeof channel !== 'object') return '';
+			if(typeof channel.channel === 'string' && channel.channel.trim()) return channel.channel.trim();
+			if(typeof channel.id === 'string' && channel.id.trim()) return channel.id.trim();
+			return '';
+		}).filter(Boolean));
 		const payloadKeys = Object.keys(req.body || {});
 		const requestedMembers = Array.isArray(req.body?.members)
 			? req.body.members.map(memberId => typeof memberId === 'string' ? memberId.trim() : '').filter(Boolean)
@@ -121,8 +128,25 @@ function registerRoomSettingsRoutes(app, deps){
 				pref.notificationChannel = normalizeRoomNotificationChannel(room, pref.notificationChannel, pref.userId);
 			});
 		}
+		const currentMembers = Array.isArray(room.members) ? room.members.map(memberId => String(memberId || '').trim()).filter(Boolean) : [];
+		const nextChannelIds = new Set((Array.isArray(room.channels) ? room.channels : []).map(channel=>{
+			if(!channel || typeof channel !== 'object') return '';
+			if(typeof channel.channel === 'string' && channel.channel.trim()) return channel.channel.trim();
+			if(typeof channel.id === 'string' && channel.id.trim()) return channel.id.trim();
+			return '';
+		}).filter(Boolean));
+		const channelsChanged = previousChannelIds.size !== nextChannelIds.size || Array.from(previousChannelIds).some(channelId=> !nextChannelIds.has(channelId));
+		const membersChanged = previousMembers.length !== currentMembers.length || previousMembers.some(memberId=> !currentMembers.includes(memberId));
+		const affectedUnreadUsers = new Set(previousMembers);
+		currentMembers.forEach(memberId=> affectedUnreadUsers.add(memberId));
+		if(channelsChanged || membersChanged){
+			pruneUnreadState(db, { userIds: Array.from(affectedUnreadUsers), roomIds: [room.id] });
+		}
 		syncRoomAdminState(room, adminRoleName);
 		writeDB(db);
+		if(channelsChanged || membersChanged){
+			emitUnreadSummaryToUsers(Array.from(affectedUnreadUsers), db);
+		}
 		if(joinedSystemMessages.length){
 			const changedUsers = new Set();
 			joinedSystemMessages.forEach(systemMessage=>{
