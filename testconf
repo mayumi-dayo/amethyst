@@ -1,0 +1,17 @@
+# port=3443
+db_mode=postgres
+database_url=postgresql://amethyst@/AmethystDB?host=/run/postgresql
+client_cache_data=true
+# If your PostgreSQL instance is configured for TCP/password auth instead of local socket peer auth, use:
+# database_url=postgresql://mei:YOUR_PASSWORD@127.0.0.1:5432/amethyst
+# Optional native HTTPS support:
+https_enabled=true
+https_port=443
+tls_cert_path=/home/server/Documents/amethyst-main/server/cert/fullchain.pem
+tls_key_path=/home/server/Documents/amethyst-main/server/cert/privkey.pem
+# tls_ca_path=/absolute/path/to/chain.pem
+http_redirect_port=80
+# https_redirect_http=true
+voice_server_url=wss://amethyst:7000
+debug=false
+max_file_upload_size=500mb
