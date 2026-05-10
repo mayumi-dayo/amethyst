@@ -93,7 +93,7 @@ Users may not post sexually explicit content in any space that cannot be age-res
 
 12. Do not upload or share any material depicting violence, gore or animal cruelty, especially with the intention to harass or shock others.</p>
 <h1>Privacy Policy</h1>
-<p>Amethyst collects the following information from its users:<br><br>1. The current time of your device, in order to display your timezone to other users.<br><br>2. The country in which your IP address is located (Your IP address information is only used for the country check, and does not leave your device.)<br><br>3. Any information you upload or post.</p>
+<p>Amethyst collects the following information from its users:<br><br>1. The current time of your device, in order to display your timezone to other users.<br><br>2. The country in which your IP address is located (Your IP address information is only parsed by the client, and does not leave your device. the country code then gets sent to the server.)</p>
 		</div>
 	`;
 	el.querySelector('#eula-back')?.addEventListener('click', ()=>{
