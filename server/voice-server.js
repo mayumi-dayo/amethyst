@@ -1,63 +1,26 @@
-const fs = require('fs');
 const https = require('https');
-const path = require('path');
 const WebSocket = require('ws');
 const { v4: uuidv4 } = require('uuid');
+const {
+  getBooleanConfigValue,
+  getNumberConfigValue,
+  getStringConfigValue,
+  loadTlsCredentials,
+  readServerConfig
+} = require('./modules/config');
 
-const PORT = Number(process.env.VOICE_SERVER_PORT) || 7000;
-const SECRET = process.env.VOICE_SERVER_SECRET || 'matcha-voice-secret';
-const TOKEN_TTL_MS = Number(process.env.VOICE_TOKEN_TTL_MS) || 60 * 1000;
+const SERVER_CONF = readServerConfig(`${__dirname}/server.conf`);
+const PORT = getNumberConfigValue(process.env.VOICE_SERVER_PORT, SERVER_CONF.voice_server_port, 7000);
+const SECRET = getStringConfigValue(process.env.VOICE_SERVER_SECRET, SERVER_CONF.voice_server_secret, 'matcha-voice-secret');
+const TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, SERVER_CONF.voice_token_ttl_ms, 60 * 1000);
 const HEARTBEAT_INTERVAL_MS = 10000;
-
-function getStringConfigValue(...values){
-  for(const value of values){
-    if(value === undefined || value === null) continue;
-    const normalized = String(value).trim();
-    if(normalized) return normalized;
-  }
-  return '';
-}
-
-function getBooleanConfigValue(...values){
-  for(const value of values){
-    if(value === undefined || value === null || value === '') continue;
-    if(typeof value === 'boolean') return value;
-    const normalized = String(value).trim().toLowerCase();
-    if(['1', 'true', 'yes', 'on'].includes(normalized)) return true;
-    if(['0', 'false', 'no', 'off'].includes(normalized)) return false;
-  }
-  return null;
-}
-
-function resolveConfigPath(filePath){
-  const normalized = getStringConfigValue(filePath);
-  if(!normalized) return '';
-  return path.isAbsolute(normalized) ? normalized : path.join(__dirname, normalized);
-}
-
-function loadTlsCredentials({ keyPath, certPath, caPath, label }){
-  const resolvedKeyPath = resolveConfigPath(keyPath);
-  const resolvedCertPath = resolveConfigPath(certPath);
-  if(!resolvedKeyPath || !resolvedCertPath){
-    throw new Error(`${label} requires both key and cert paths.`);
-  }
-  const options = {
-    key: fs.readFileSync(resolvedKeyPath),
-    cert: fs.readFileSync(resolvedCertPath)
-  };
-  const resolvedCaPath = resolveConfigPath(caPath);
-  if(resolvedCaPath){
-    options.ca = fs.readFileSync(resolvedCaPath);
-  }
-  return options;
-}
-
-const TLS_KEY_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_KEY_PATH, process.env.TLS_KEY_PATH, process.env.HTTPS_KEY_PATH);
-const TLS_CERT_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_CERT_PATH, process.env.TLS_CERT_PATH, process.env.HTTPS_CERT_PATH);
-const TLS_CA_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_CA_PATH, process.env.TLS_CA_PATH, process.env.HTTPS_CA_PATH);
-const TLS_ENABLED_OVERRIDE = getBooleanConfigValue(process.env.VOICE_SERVER_TLS_ENABLED, process.env.VOICE_SERVER_HTTPS_ENABLED, process.env.TLS_ENABLED, process.env.HTTPS_ENABLED);
+const TLS_KEY_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_KEY_PATH, process.env.TLS_KEY_PATH, process.env.HTTPS_KEY_PATH, SERVER_CONF.voice_server_tls_key_path, SERVER_CONF.tls_key_path, SERVER_CONF.https_key_path);
+const TLS_CERT_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_CERT_PATH, process.env.TLS_CERT_PATH, process.env.HTTPS_CERT_PATH, SERVER_CONF.voice_server_tls_cert_path, SERVER_CONF.tls_cert_path, SERVER_CONF.https_cert_path);
+const TLS_CA_PATH = getStringConfigValue(process.env.VOICE_SERVER_TLS_CA_PATH, process.env.TLS_CA_PATH, process.env.HTTPS_CA_PATH, SERVER_CONF.voice_server_tls_ca_path, SERVER_CONF.tls_ca_path, SERVER_CONF.https_ca_path);
+const TLS_ENABLED_OVERRIDE = getBooleanConfigValue(process.env.VOICE_SERVER_TLS_ENABLED, process.env.VOICE_SERVER_HTTPS_ENABLED, process.env.TLS_ENABLED, process.env.HTTPS_ENABLED, SERVER_CONF.voice_server_tls_enabled, SERVER_CONF.voice_server_https_enabled, SERVER_CONF.tls_enabled, SERVER_CONF.https_enabled);
 const TLS_ENABLED = TLS_ENABLED_OVERRIDE !== null ? TLS_ENABLED_OVERRIDE : !!(TLS_KEY_PATH && TLS_CERT_PATH);
 const tlsServerOptions = TLS_ENABLED ? loadTlsCredentials({
+  baseDir: __dirname,
   keyPath: TLS_KEY_PATH,
   certPath: TLS_CERT_PATH,
   caPath: TLS_CA_PATH,
