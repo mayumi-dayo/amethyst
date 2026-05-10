@@ -348,6 +348,7 @@ const authMiddleware = createAuthMiddleware({
 const voiceService = createVoiceService({
   baseDir: __dirname,
   readDB,
+  io,
   authMiddleware,
   voiceServerUrl: VOICE_SERVER_URL,
   voiceServerSecret: VOICE_SERVER_SECRET,
@@ -360,6 +361,7 @@ const voiceService = createVoiceService({
 const {
   closeVoiceService,
   connectVoiceBridge,
+  emitCurrentVoiceParticipantsToSocket,
   registerVoiceRoutes
 } = voiceService;
 
@@ -409,7 +411,8 @@ registerMessageRoutes(app, {
   emitUnreadSummaryToUsers,
   notifyUsersOfMessage,
   incrementUnreadCount,
-  userHasActiveFocus
+  userHasActiveFocus,
+  emitCurrentVoiceParticipantsToSocket
 });
 
 registerBlogRoutes(app, {

@@ -225,6 +225,7 @@ let lastRoute = '';
 const {
   voiceState,
   voiceChannelParticipants,
+  applyVoiceParticipantsUpdate,
   splitVoiceChannelMapKey,
   refreshVoiceChannelParticipants,
   openVoiceChannel,
@@ -241,7 +242,8 @@ const {
   escapeHtmlAttr,
   getUser,
   updateSpeedDialVoiceUi,
-  setSpeedDialFeedback
+  setSpeedDialFeedback,
+  fullscreenOnly: true
 });
 
 const mobileUiState = {
@@ -2114,6 +2116,7 @@ function connectSocket(){
       socket.on('connect', async ()=>{
         if(state.activeRoomId){
           try{ socket.emit('join', state.activeRoomId); }catch(e){}
+          try{ socket.emit('voice:participants:request', { roomId: state.activeRoomId }); }catch(e){}
         }
 
         try{
@@ -2125,6 +2128,7 @@ function connectSocket(){
               if(room.id !== state.activeRoomId){
                 try{ socket.emit('join', room.id); }catch(e){}
               }
+              try{ socket.emit('voice:participants:request', { roomId: room.id }); }catch(e){}
               if(!state._roomSettingsSynced[room.id]){
                 try{ await fetchRoomSettingsFromServer(room.id); }catch(e){}
               }
@@ -2195,6 +2199,12 @@ function connectSocket(){
       });
       socket.on('reaction:update', (payload)=>{
         try{ applyReactionUpdateLocal(payload); }catch(err){ console.warn('failed to apply reaction update', err); }
+      });
+      socket.on('voice:participants', (payload={})=>{
+        try{
+          if(!payload.roomId || !payload.channelId) return;
+          applyVoiceParticipantsUpdate(payload.roomId, payload.channelId, Array.isArray(payload.participants) ? payload.participants : []);
+        }catch(err){ console.warn('failed to apply voice participants update', err); }
       });
       socket.on('message', async (msg) => {
         const routeName = (location.hash || '').replace('#','') || 'rooms';

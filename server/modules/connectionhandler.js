@@ -26,7 +26,8 @@ function registerConnectionHandlers(io, deps){
 		emitUnreadSummaryToUsers,
 		notifyUsersOfMessage,
 		incrementUnreadCount,
-		userHasActiveFocus
+		userHasActiveFocus,
+		emitCurrentVoiceParticipantsToSocket
 	} = deps;
 
 	io.on('connection', socket=>{
@@ -48,6 +49,7 @@ function registerConnectionHandlers(io, deps){
 			const history = collectRecentMessages(db, roomsForUser, defaultHistoryLimit);
 			socket.emit('history', history);
 			try{ socket.emit('unread:summary', buildUnreadSummaryPayload(db, uid)); }catch(err){}
+			try{ emitCurrentVoiceParticipantsToSocket(socket, uid, db); }catch(err){}
 		}
 
 		attachTelemetrySocketHandlers(socket, {
@@ -70,6 +72,15 @@ function registerConnectionHandlers(io, deps){
 			notifyUsersOfMessage,
 			incrementUnreadCount,
 			userHasActiveFocus
+		});
+
+		socket.on('voice:participants:request', (payload={})=>{
+			if(isNotificationDaemonSocket) return;
+			try{
+				emitCurrentVoiceParticipantsToSocket(socket, uid, null, {
+					roomId: payload && payload.roomId ? String(payload.roomId) : ''
+				});
+			}catch(err){}
 		});
 
 		socket.on('disconnect', ()=>{

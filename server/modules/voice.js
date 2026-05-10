@@ -21,6 +21,7 @@ function createVoiceService(deps){
 	const {
 		baseDir,
 		readDB,
+		io,
 		authMiddleware,
 		voiceServerUrl,
 		voiceServerSecret,
@@ -38,6 +39,7 @@ function createVoiceService(deps){
 	});
 
 	const pendingVoiceTokens = new Map();
+	const roomVoiceParticipants = new Map();
 	let voiceBridgeSocket = null;
 	let voiceBridgeReady = false;
 	let voiceBridgeReconnectTimer = null;
@@ -69,6 +71,45 @@ function createVoiceService(deps){
 		});
 	}
 
+	function voiceParticipantMapKey(roomId, channelId){
+		return `${roomId || ''}::${channelId || ''}`;
+	}
+
+	function emitVoiceParticipantsToRoom(roomId, channelId, participants){
+		if(!io || !roomId || !channelId) return;
+		try{ io.to(roomId).emit('voice:participants', { roomId, channelId, participants }); }catch(err){}
+	}
+
+	function storeVoiceParticipants(payload){
+		if(!payload || !payload.roomId || !payload.channelId) return;
+		const normalizedParticipants = Array.isArray(payload.participants)
+			? payload.participants.map(entry=> ({
+				userId: entry && entry.userId ? String(entry.userId) : '',
+				displayName: entry && entry.displayName ? String(entry.displayName) : '',
+				muted: !!(entry && entry.muted)
+			})).filter(entry=> entry.userId)
+			: [];
+		const key = voiceParticipantMapKey(payload.roomId, payload.channelId);
+		if(normalizedParticipants.length) roomVoiceParticipants.set(key, normalizedParticipants);
+		else roomVoiceParticipants.delete(key);
+		emitVoiceParticipantsToRoom(payload.roomId, payload.channelId, normalizedParticipants);
+	}
+
+	function emitCurrentVoiceParticipantsToSocket(socket, userId, dbSnapshot=null, options={}){
+		if(!socket || !userId) return;
+		const db = dbSnapshot || readDB();
+		const requestedRoomId = options && options.roomId ? String(options.roomId) : '';
+		const roomIds = new Set((db.rooms || []).filter(room=> Array.isArray(room.members) && room.members.includes(userId)).map(room=>room.id));
+		roomVoiceParticipants.forEach((participants, key)=>{
+			const separatorIndex = key.indexOf('::');
+			const roomId = separatorIndex === -1 ? key : key.slice(0, separatorIndex);
+			const channelId = separatorIndex === -1 ? '' : key.slice(separatorIndex + 2);
+			if(!roomIds.has(roomId) || !channelId) return;
+			if(requestedRoomId && roomId !== requestedRoomId) return;
+			try{ socket.emit('voice:participants', { roomId, channelId, participants }); }catch(err){}
+		});
+	}
+
 	function scheduleVoiceBridgeReconnect(){
 		if(stopped || voiceBridgeReconnectTimer) return;
 		voiceBridgeReconnectTimer = setTimeout(()=>{
@@ -93,6 +134,10 @@ function createVoiceService(deps){
 				if(payload.type === 'hello-ack'){
 					voiceBridgeReady = true;
 					flushVoiceTokens();
+					return;
+				}
+				if(payload.type === 'participants'){
+					storeVoiceParticipants(payload);
 				}
 			});
 			voiceBridgeSocket.on('close', ()=>{
@@ -166,6 +211,7 @@ function createVoiceService(deps){
 	return {
 		closeVoiceService,
 		connectVoiceBridge,
+		emitCurrentVoiceParticipantsToSocket,
 		registerVoiceRoutes
 	};
 }

@@ -693,6 +693,7 @@ export async function renderRoomsPage(el){
   const mainContainer = document.getElementById('main');
   if(mainContainer) applyRoomBackground(mainContainer, bgSource);
   if(socket && socket.connected && state.activeRoomId){ try{ socket.emit('join', state.activeRoomId); }catch(e){} }
+  if(socket && socket.connected && state.activeRoomId){ try{ socket.emit('voice:participants:request', { roomId: state.activeRoomId }); }catch(e){} }
   clearPendingScroll(state.activeRoomId);
   renderUnreadIndicator(state.activeRoomId);
   if(state.activeRoomId && state.activeChannel){
@@ -726,6 +727,7 @@ export async function renderRoomsPage(el){
       }
     }catch(e){ state.activeChannel = state.activeChannel || null; }
     try{ if(socket && socket.connected) socket.emit('join', rid); }catch(e){}
+    try{ if(socket && socket.connected) socket.emit('voice:participants:request', { roomId: rid }); }catch(e){}
     renderRoomsPage(el);
     try{ emitActivity(); }catch(e){}
   }));

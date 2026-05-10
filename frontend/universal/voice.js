@@ -7,7 +7,8 @@ export function initVoice({
 	escapeHtmlAttr,
 	getUser,
 	updateSpeedDialVoiceUi,
-	setSpeedDialFeedback
+	setSpeedDialFeedback,
+	fullscreenOnly = false
 } = {}){
 	const voiceState = {
 		url: null,
@@ -198,6 +199,14 @@ export function initVoice({
 		}
 	}
 
+	function applyVoiceParticipantsUpdate(roomId, channelId, participants){
+		setVoiceChannelParticipants(roomId, channelId, participants);
+		if(roomId === voiceState.currentRoomId && channelId === voiceState.currentChannelId){
+			voiceState.participants = Array.isArray(participants) ? participants.slice() : [];
+			updateVoiceParticipantsList(voiceState.participants);
+		}
+	}
+
 	function getVoiceToggleButton(){
 		if(typeof document === 'undefined') return null;
 		return document.getElementById('voice-window-toggle');
@@ -227,6 +236,7 @@ export function initVoice({
 
 	function showVoicePopup(){
 		if(!voiceState.popup) return;
+		if(fullscreenOnly) setVoicePopupFullscreen(true);
 		voiceState.popup.style.display = 'block';
 		voiceState.popupHidden = false;
 		applyVoicePopupFullscreenState();
@@ -261,7 +271,7 @@ export function initVoice({
 	}
 
 	function setVoicePopupFullscreen(enable){
-		const nextState = !!enable;
+		const nextState = fullscreenOnly ? true : !!enable;
 		if(nextState === voiceState.fullscreen){
 			applyVoicePopupFullscreenState();
 			return;
@@ -288,6 +298,7 @@ export function initVoice({
 	}
 
 	function toggleVoicePopupFullscreen(){
+		if(fullscreenOnly) return;
 		setVoicePopupFullscreen(!voiceState.fullscreen);
 	}
 
@@ -313,6 +324,7 @@ export function initVoice({
 	}
 
 	function enableVoicePopupDragging(popup){
+		if(fullscreenOnly) return;
 		if(!popup || popup.dataset.dragEnabled === '1') return;
 		const header = popup.querySelector('.voice-popup-header');
 		if(!header) return;
@@ -510,8 +522,8 @@ export function initVoice({
 				<div class="voice-popup-title">🔊 Voice channel</div>
 				<div class="voice-popup-actions">
 					<button type="button" class="btn voice-popup-minimize" aria-label="Hide">_</button>
-					<button type="button" class="btn voice-popup-maximize" aria-label="Toggle fullscreen">□</button>
-					<button type="button" class="btn voice-popup-close" aria-label="Close">×</button>
+					${fullscreenOnly ? '' : '<button type="button" class="btn voice-popup-maximize" aria-label="Toggle fullscreen">□</button>'}
+					${fullscreenOnly ? '' : '<button type="button" class="btn voice-popup-close" aria-label="Close">×</button>'}
 				</div>
 			</div>
 			<div class="voice-popup-body">
@@ -551,6 +563,7 @@ export function initVoice({
 			voiceState.ui.leaveBtn?.addEventListener('click', ()=> leaveVoiceChannel('leave-button'));
 			voiceState.ui.muteBtn?.addEventListener('click', ()=> toggleVoiceMute());
 			enableVoicePopupDragging(popup);
+			if(fullscreenOnly) setVoicePopupFullscreen(true);
 		}
 		if(voiceState.popup){
 			voiceState.popup.dataset.roomId = roomId || '';
@@ -714,6 +727,7 @@ export function initVoice({
 
 	function leaveVoiceChannel(reason){
 		const state = getState();
+		const wasJoined = !!voiceState.joined;
 		if(voiceState.pendingVoiceJoinTimer){
 			clearTimeout(voiceState.pendingVoiceJoinTimer);
 			voiceState.pendingVoiceJoinTimer = null;
@@ -732,6 +746,9 @@ export function initVoice({
 		if(state.user?.uuid){
 			voiceState.participants = (voiceState.participants || []).filter(p=> p.userId !== state.user.uuid);
 			updateVoiceParticipantsList(voiceState.participants);
+		}
+		if(wasJoined){
+			playVoicePresenceSound(VOICE_LEAVE_SOUND_URL);
 		}
 		cleanupAllVoicePlaybackEntries();
 		stopVoiceRecorder();
@@ -1099,6 +1116,7 @@ export function initVoice({
 	return {
 		voiceState,
 		voiceChannelParticipants,
+		applyVoiceParticipantsUpdate,
 		splitVoiceChannelMapKey,
 		refreshVoiceChannelParticipants,
 		openVoiceChannel,

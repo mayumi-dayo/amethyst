@@ -106,24 +106,34 @@ function purgeExpiredTokens(){
   });
 }
 
-function broadcastParticipants(key){
-  const members = channelMembers.get(key);
-  if(!members || !members.size) return;
+function buildParticipantsPayload(key){
   const [roomId, channelId] = splitChannelKey(key);
-  const participants = Array.from(members)
+  const members = channelMembers.get(key);
+  const participants = Array.from(members || [])
     .filter(ws=> ws.authenticated)
     .map(ws=> ({ userId: ws.userId, displayName: ws.displayName || ws.userId, muted: !!ws.muted }));
-  const payload = JSON.stringify({ type: 'participants', roomId, channelId, participants });
-  members.forEach(ws=> safeSend(ws, payload));
+  return { type: 'participants', roomId, channelId, participants };
+}
+
+function broadcastParticipants(key){
+  if(!key) return;
+  const members = channelMembers.get(key);
+  const payload = buildParticipantsPayload(key);
+  if(members && members.size){
+    const serialized = JSON.stringify(payload);
+    members.forEach(ws=> safeSend(ws, serialized));
+  }
+  mainSockets.forEach(ws=> safeSend(ws, payload));
 }
 
 function leaveCurrentChannel(ws){
   if(!ws.currentChannelKey) return;
-  const members = channelMembers.get(ws.currentChannelKey);
+  const key = ws.currentChannelKey;
+  const members = channelMembers.get(key);
   if(members){
     members.delete(ws);
-    if(!members.size) channelMembers.delete(ws.currentChannelKey);
-    else broadcastParticipants(ws.currentChannelKey);
+    if(!members.size) channelMembers.delete(key);
+    broadcastParticipants(key);
   }
   ws.currentChannelKey = null;
 }
@@ -188,6 +198,9 @@ server.on('connection', (ws, req)=>{
       // replay active tokens to new bridge
       tokenStore.forEach((entry, token)=>{
         safeSend(ws, { type: 'register-token', token, userId: entry.userId, displayName: entry.displayName, expiresAt: entry.expiresAt });
+      });
+      channelMembers.forEach((_, key)=>{
+        safeSend(ws, buildParticipantsPayload(key));
       });
       return;
     }
