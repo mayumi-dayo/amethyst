@@ -92,6 +92,30 @@ export function initVoice({
 		return appConfigPromise;
 	}
 
+	function resolveVoiceServerUrl(configuredAddress, fallbackUrl){
+		const configured = typeof configuredAddress === 'string' ? configuredAddress.trim() : '';
+		const fallback = typeof fallbackUrl === 'string' ? fallbackUrl.trim() : '';
+		if(!configured) return normalizeVoiceServerAddress(fallback) || fallback;
+		const normalizedConfigured = normalizeVoiceServerAddress(configured);
+		if(normalizedConfigured) return normalizedConfigured;
+		const bareHostMatch = configured.match(/^([a-z0-9.-]+)(:\d+)?(\/.*)?$/i);
+		if(!bareHostMatch) return configured || normalizeVoiceServerAddress(fallback) || fallback;
+		const host = bareHostMatch[1] || '';
+		const explicitPort = bareHostMatch[2] || '';
+		const explicitPath = bareHostMatch[3] || '';
+		let inheritedPort = '';
+		let inheritedPath = '';
+		try{
+			const baseUrl = normalizeVoiceServerAddress(fallback) || fallback;
+			const parsedBase = baseUrl ? new URL(baseUrl, window.location.href) : null;
+			if(parsedBase){
+				inheritedPort = parsedBase.port ? `:${parsedBase.port}` : '';
+				inheritedPath = parsedBase.pathname && parsedBase.pathname !== '/' ? parsedBase.pathname : '';
+			}
+		}catch(e){}
+		return normalizeVoiceServerAddress(`${host}${explicitPort || inheritedPort}${explicitPath || inheritedPath}`) || configured || fallback;
+	}
+
 	function voiceChannelMapKey(roomId, channelId){
 		const normalizedRoom = typeof roomId === 'string' ? roomId : (roomId != null ? String(roomId) : '');
 		const normalizedChannel = typeof channelId === 'string' ? channelId : (channelId != null ? String(channelId) : '');
@@ -377,8 +401,8 @@ export function initVoice({
 		voiceState.token = data.token;
 		voiceState.expiresAt = data.expiresAt || (Date.now() + 60000);
 		const config = await loadAppConfig();
-		const configuredAddress = config?.voice_server_address || config?.voice_server_address || '';
-		voiceState.url = normalizeVoiceServerAddress(configuredAddress || data.url) || configuredAddress || data.url;
+		const configuredAddress = config?.voice_server_address || config?.voice_server_url || '';
+		voiceState.url = resolveVoiceServerUrl(configuredAddress, data.url);
 	}
 
 	async function connectVoiceSocket(){

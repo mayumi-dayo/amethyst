@@ -15,7 +15,13 @@ function parseUrl(rawUrl, locationObject){
 	const trimmed = rawUrl.trim();
 	if(!trimmed) return null;
 	const locationRef = getLocation(locationObject);
+	const hasExplicitScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed);
+	const looksLikeBareHost = !hasExplicitScheme && !trimmed.startsWith('/') && !trimmed.startsWith('./') && !trimmed.startsWith('../') && /^[a-z0-9.-]+(?::\d+)?(?:\/.*)?$/i.test(trimmed);
 	try{
+		if(looksLikeBareHost){
+			const baseProtocol = locationRef && locationRef.protocol === 'https:' ? 'https:' : 'http:';
+			return new URL(`${baseProtocol}//${trimmed}`);
+		}
 		return locationRef ? new URL(trimmed, locationRef.href) : new URL(trimmed);
 	}catch(err){
 		return null;
