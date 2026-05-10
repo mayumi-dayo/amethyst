@@ -73,6 +73,12 @@ function parseByteSizeConfigValue(...values){
 	return null;
 }
 
+function getMaxVoicechatBitrate(envValue, serverConfig){
+	const configured = getNumberConfigValue(envValue, serverConfig && serverConfig.max_voicechat_bitrate, 64);
+	if(Number.isFinite(configured) && configured > 0) return configured;
+	return 64;
+}
+
 function resolveConfigPath(baseDir, filePath){
 	const normalized = getStringConfigValue(filePath);
 	if(!normalized) return '';
@@ -98,6 +104,7 @@ function loadTlsCredentials({ baseDir, keyPath, certPath, caPath, label }){
 
 module.exports = {
 	getBooleanConfigValue,
+	getMaxVoicechatBitrate,
 	getNumberConfigValue,
 	getStringConfigValue,
 	loadTlsCredentials,

@@ -9,6 +9,7 @@ const multer = require('multer');
 const { createDatabaseService } = require('./modules/database');
 const {
   getBooleanConfigValue,
+  getMaxVoicechatBitrate,
   getNumberConfigValue,
   getStringConfigValue,
   loadTlsCredentials,
@@ -102,6 +103,7 @@ const VOICE_SERVER_URL = getStringConfigValue(process.env.VOICE_SERVER_URL, SERV
 const VOICE_SERVER_SECRET = process.env.VOICE_SERVER_SECRET || SERVER_CONF.voice_server_secret || 'matcha-voice-secret';
 const VOICE_TOKEN_TTL_MS = getNumberConfigValue(process.env.VOICE_TOKEN_TTL_MS, SERVER_CONF.voice_token_ttl_ms, 60 * 1000);
 const VOICE_BRIDGE_RETRY_MS = getNumberConfigValue(process.env.VOICE_BRIDGE_RETRY_MS, SERVER_CONF.voice_bridge_retry_ms, 5000);
+const MAX_VOICECHAT_BITRATE_KBPS = getMaxVoicechatBitrate(process.env.MAX_VOICECHAT_BITRATE, SERVER_CONF);
 const CLIENT_CACHE_DATA = getBooleanConfigValue(process.env.CLIENT_CACHE_DATA, SERVER_CONF.client_cache_data) ?? true;
 const DEBUG_FRONTEND = getBooleanConfigValue(process.env.DEBUG_FRONTEND, process.env.DEBUG, SERVER_CONF.debug) ?? false;
 const MAX_FILE_UPLOAD_SIZE_BYTES = parseByteSizeConfigValue(process.env.MAX_FILE_UPLOAD_SIZE, SERVER_CONF.max_file_upload_size, 20 * 1024 * 1024);
@@ -178,7 +180,7 @@ app.get('/app.conf', (req, res)=>{
     raw = '';
   }
   const trimmed = raw.replace(/\s+$/, '');
-  const suffix = `${trimmed ? '\n' : ''}client_cache_data=${CLIENT_CACHE_DATA ? 'true' : 'false'}\n`;
+  const suffix = `${trimmed ? '\n' : ''}client_cache_data=${CLIENT_CACHE_DATA ? 'true' : 'false'}\nmax_voicechat_bitrate=${MAX_VOICECHAT_BITRATE_KBPS}\n`;
   res.type('text/plain');
   res.set('Cache-Control', 'no-store');
   res.send(`${trimmed}${suffix}`);

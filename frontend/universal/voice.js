@@ -46,7 +46,7 @@ export function initVoice({
 	const voiceChannelParticipants = new Map();
 	const VOICE_TOKEN_BUFFER_MS = 5000;
 	const VOICE_CHUNK_INTERVAL_MS = 250;
-	const VOICE_RECORDER_AUDIO_BITS_PER_SECOND = 128000;
+	const DEFAULT_VOICE_RECORDER_AUDIO_BITS_PER_SECOND = 64000;
 	const VOICE_DEVICE_ID_KEY = 'voice:inputDeviceId';
 	const VOICE_DEVICE_LABEL_KEY = 'voice:inputDeviceLabel';
 	const VOICE_PLAYBACK_IDLE_MS = 15000;
@@ -90,6 +90,14 @@ export function initVoice({
 			});
 		}
 		return appConfigPromise;
+	}
+
+	function getVoiceRecorderAudioBitsPerSecond(){
+		const configuredKbps = Number(appConfig?.max_voicechat_bitrate);
+		if(Number.isFinite(configuredKbps) && configuredKbps > 0){
+			return Math.round(configuredKbps * 1000);
+		}
+		return DEFAULT_VOICE_RECORDER_AUDIO_BITS_PER_SECOND;
 	}
 
 	function resolveVoiceServerUrl(configuredAddress, fallbackUrl){
@@ -833,7 +841,7 @@ export function initVoice({
 
 	function pickVoiceRecorderOptions(){
 		if(typeof MediaRecorder === 'undefined') return null;
-		const options = { audioBitsPerSecond: VOICE_RECORDER_AUDIO_BITS_PER_SECOND };
+		const options = { audioBitsPerSecond: getVoiceRecorderAudioBitsPerSecond() };
 		if(typeof MediaRecorder.isTypeSupported === 'function'){
 			for(const candidate of VOICE_RECORDER_MIME_CANDIDATES){
 				try{
