@@ -1,48 +1,6 @@
 const { v4: uuidv4 } = require('uuid');
 const webpush = require('web-push');
 
-const DEFAULT_PUSH_SUBJECT = 'mailto:amethyst.noreply@proton.me';
-
-function isPrivateIpv4Hostname(hostname=''){
-	const match = String(hostname || '').trim().match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-	if(!match) return false;
-	const parts = match.slice(1).map(Number);
-	if(parts.some(part=> !Number.isInteger(part) || part < 0 || part > 255)) return false;
-	return parts[0] === 10
-		|| parts[0] === 127
-		|| (parts[0] === 169 && parts[1] === 254)
-		|| (parts[0] === 172 && parts[1] >= 16 && parts[1] <= 31)
-		|| (parts[0] === 192 && parts[1] === 168);
-}
-
-function isLocalHostname(hostname=''){
-	const normalized = String(hostname || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
-	if(!normalized) return true;
-	if(normalized === 'localhost' || normalized.endsWith('.local')) return true;
-	if(normalized === '::1' || normalized === '0:0:0:0:0:0:0:1') return true;
-	return isPrivateIpv4Hostname(normalized);
-}
-
-function normalizePushSubject(pushSubject, logger=console){
-	const raw = String(pushSubject || '').trim();
-	if(!raw) return DEFAULT_PUSH_SUBJECT;
-	if(raw.startsWith('mailto:')){
-		const address = raw.slice('mailto:'.length).trim();
-		const atIndex = address.lastIndexOf('@');
-		const domain = atIndex >= 0 ? address.slice(atIndex + 1).trim() : '';
-		if(domain && !isLocalHostname(domain)) return raw;
-	}else{
-		try{
-			const parsed = new URL(raw);
-			if(parsed.protocol === 'https:' && !isLocalHostname(parsed.hostname)) return parsed.toString();
-		}catch(err){}
-	}
-	if(logger && typeof logger.warn === 'function'){
-		logger.warn(`push_subject ${JSON.stringify(raw)} is not a public mailto: or https: identity; falling back to ${DEFAULT_PUSH_SUBJECT} for web push compatibility`);
-	}
-	return DEFAULT_PUSH_SUBJECT;
-}
-
 function buildUserNotificationSummary(user, defaultAvatar){
 	if(!user) return null;
 	return {
@@ -123,10 +81,8 @@ function createNotificationService(deps){
 		pushSubject,
 		pushPublicKey,
 		pushPrivateKey,
-		getUserById,
-		logger = console
+		getUserById
 	} = deps;
-	const normalizedPushSubject = normalizePushSubject(pushSubject, logger);
 
 	function ensurePushSubscriptionsCollection(db){
 		if(!Array.isArray(db.pushSubscriptions)) db.pushSubscriptions = [];
@@ -154,7 +110,7 @@ function createNotificationService(deps){
 		const dbSnapshot = readDB();
 		const { keys, mutated } = ensurePushVapidKeys(dbSnapshot);
 		if(mutated) writeDB(dbSnapshot);
-		webpush.setVapidDetails(normalizedPushSubject, keys.publicKey, keys.privateKey);
+		webpush.setVapidDetails(pushSubject, keys.publicKey, keys.privateKey);
 		return keys;
 	}
 
