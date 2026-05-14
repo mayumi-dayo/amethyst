@@ -73,10 +73,18 @@ function applyUnreadForMessage(db, msg, authorId, deps){
 	if(!recipients.length) return [];
 	const changed = new Set();
 	recipients.forEach(userId=>{
-		if(deps.userHasActiveFocus(userId, msg.roomId, msg.channel)) return;
-		if(deps.incrementUnreadCount(db, userId, msg.roomId, msg.channel)) changed.add(userId);
+		const hasActiveFocus = typeof deps?.userHasActiveFocus === 'function'
+			? deps.userHasActiveFocus(userId, msg.roomId, msg.channel)
+			: false;
+		if(hasActiveFocus) return;
+		if(typeof deps?.incrementUnreadCount === 'function' && deps.incrementUnreadCount(db, userId, msg.roomId, msg.channel)) changed.add(userId);
 	});
 	return Array.from(changed);
+}
+
+function userCanAccessMessageRoom(room, roomId, userId, isDmRoomId){
+	if(room && Array.isArray(room.members) && room.members.includes(userId)) return true;
+	return typeof isDmRoomId === 'function' && isDmRoomId(roomId, userId);
 }
 
 function ensureMessageTargetRoom(db, roomId, userId){
@@ -146,6 +154,7 @@ function registerMessageRoutes(app, deps){
 		const db = readDB();
 		const room = ensureMessageTargetRoom(db, roomId, req.userId);
 		if(!room) return res.status(404).json({ error: 'room not found' });
+		if(!userCanAccessMessageRoom(room, roomId, req.userId, isDmRoomId)) return res.status(403).json({ error: 'forbidden' });
 		const resolved = resolveMessageChannel(room, roomId, channel, req.userId, isDmRoomId);
 		if(!resolved.ok){
 			return res.status(resolved.error === 'room not found' ? 404 : 400).json({ error: resolved.error });
@@ -278,6 +287,7 @@ function attachMessageSocketHandlers(socket, deps){
 		const db = readDB();
 		const room = ensureMessageTargetRoom(db, roomId, uid);
 		if(!room) return;
+		if(!userCanAccessMessageRoom(room, roomId, uid, isDmRoomId)) return;
 		const resolved = resolveMessageChannel(room, roomId, channel, uid, isDmRoomId);
 		if(!resolved.ok) return;
 		const safeReplyTo = (typeof payload.replyTo === 'string' && payload.replyTo.trim().length) ? payload.replyTo.trim() : null;

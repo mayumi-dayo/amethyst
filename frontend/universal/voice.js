@@ -14,6 +14,8 @@ export function initVoice({
 		url: null,
 		token: null,
 		expiresAt: 0,
+		tokenRoomId: null,
+		tokenChannelId: null,
 		socket: null,
 		socketPromise: null,
 		ready: false,
@@ -26,6 +28,10 @@ export function initVoice({
 		mediaStream: null,
 		mediaRecorder: null,
 		mediaRecorderChunkTimer: null,
+		captureSourceNode: null,
+		captureProcessorNode: null,
+		captureMuteNode: null,
+		captureSampleRate: 48000,
 		audioContext: null,
 		muted: false,
 		participants: [],
@@ -38,7 +44,8 @@ export function initVoice({
 		participantsRenderVersion: 0,
 		participantRosterPrimed: false,
 		speakingTimers: {},
-		pendingVoiceJoinTimer: null
+		pendingVoiceJoinTimer: null,
+		popupResizeObserver: null
 	};
 	const APP_CONF_PATH = '/app.conf';
 	let appConfig = null;
@@ -47,12 +54,15 @@ export function initVoice({
 	const VOICE_TOKEN_BUFFER_MS = 5000;
 	const VOICE_CHUNK_INTERVAL_MS = 250;
 	const DEFAULT_VOICE_RECORDER_AUDIO_BITS_PER_SECOND = 64000;
+	const VOICE_PCM_BUFFER_SIZE = 4096;
+	const VOICE_PCM_CHANNELS = 1;
+	const VOICE_PCM_MIME_TYPE = 'audio/pcm;codec=s16le;rate=48000;channels=1';
 	const VOICE_DEVICE_ID_KEY = 'voice:inputDeviceId';
 	const VOICE_DEVICE_LABEL_KEY = 'voice:inputDeviceLabel';
 	const VOICE_MUTED_KEY = 'voice:muted';
 	const VOICE_PLAYBACK_IDLE_MS = 15000;
 	const VOICE_PLAYBACK_LEAD_SECONDS = 0.05;
-	const VOICE_MAX_BUFFERED_SECONDS = 0.75;
+	const VOICE_MAX_BUFFERED_SECONDS = 0.3;
 	const VOICE_JOIN_SOUND_URL = '/import/1UP.wav';
 	const VOICE_LEAVE_SOUND_URL = '/import/DEFEATED.wav';
 	const voicePlaybackEntries = new Map();
@@ -285,6 +295,7 @@ export function initVoice({
 		voiceState.popup.style.display = 'block';
 		voiceState.popupHidden = false;
 		applyVoicePopupFullscreenState();
+		updateVoiceParticipantsGridLayout();
 		updateVoiceChrome();
 	}
 
@@ -309,10 +320,20 @@ export function initVoice({
 
 	function applyVoicePopupFullscreenState(){
 		if(!voiceState.popup) return;
-		voiceState.popup.classList.toggle('voice-popup-fullscreen', !!voiceState.fullscreen);
+		const usePanelBounds = !!(voiceState.fullscreen && getVoicePopupPanelRect());
+		voiceState.popup.classList.toggle('voice-popup-fullscreen', !!voiceState.fullscreen && !usePanelBounds);
+		voiceState.popup.classList.toggle('voice-popup-panel-fullscreen', !!voiceState.fullscreen && usePanelBounds);
 		if(voiceState.ui?.maximizeBtn){
 			voiceState.ui.maximizeBtn.setAttribute('aria-pressed', voiceState.fullscreen ? 'true' : 'false');
 		}
+	}
+
+	function getVoicePopupPanelRect(){
+		const main = typeof document !== 'undefined' ? document.getElementById('main') : null;
+		if(!main) return null;
+		const rect = main.getBoundingClientRect();
+		if(!rect || rect.width <= 0 || rect.height <= 0) return null;
+		return rect;
 	}
 
 	function setVoicePopupFullscreen(enable){
@@ -328,14 +349,26 @@ export function initVoice({
 		applyVoicePopupFullscreenState();
 		if(!voiceState.popup) return;
 		if(voiceState.fullscreen){
-			Object.assign(voiceState.popup.style, {
-				top: '0px',
-				left: '0px',
-				right: 'auto',
-				bottom: 'auto',
-				width: '100vw',
-				height: '100vh'
-			});
+			const panelRect = getVoicePopupPanelRect();
+			if(panelRect){
+				Object.assign(voiceState.popup.style, {
+					top: `${Math.round(panelRect.top)}px`,
+					left: `${Math.round(panelRect.left)}px`,
+					right: 'auto',
+					bottom: 'auto',
+					width: `${Math.round(panelRect.width)}px`,
+					height: `${Math.round(panelRect.height)}px`
+				});
+			}else{
+				Object.assign(voiceState.popup.style, {
+					top: '0px',
+					left: '0px',
+					right: 'auto',
+					bottom: 'auto',
+					width: '100vw',
+					height: '100vh'
+				});
+			}
 		}else{
 			restoreVoicePopupInlineStyles(voiceState.prevPopupStyles);
 			voiceState.prevPopupStyles = null;
@@ -414,13 +447,18 @@ export function initVoice({
 		popup.dataset.dragEnabled = '1';
 	}
 
-	async function ensureVoiceAuthorization(){
-		if(voiceState.token && voiceState.expiresAt && (voiceState.expiresAt - Date.now()) > VOICE_TOKEN_BUFFER_MS && voiceState.url){
+	async function ensureVoiceAuthorization(roomId, channelId){
+		const targetRoomId = roomId || '';
+		const targetChannelId = channelId || '';
+		const sameScope = voiceState.tokenRoomId === targetRoomId && voiceState.tokenChannelId === targetChannelId;
+		if(sameScope && voiceState.token && voiceState.expiresAt && (voiceState.expiresAt - Date.now()) > VOICE_TOKEN_BUFFER_MS && voiceState.url){
 			return;
 		}
-		const data = await api('/voice/token', 'POST', {});
+		const data = await api('/voice/token', 'POST', { roomId: targetRoomId, channelId: targetChannelId });
 		voiceState.token = data.token;
 		voiceState.expiresAt = data.expiresAt || (Date.now() + 60000);
+		voiceState.tokenRoomId = targetRoomId;
+		voiceState.tokenChannelId = targetChannelId;
 		const config = await loadAppConfig();
 		const configuredAddress = config?.voice_server_address || config?.voice_server_url || '';
 		voiceState.url = resolveVoiceServerUrl(configuredAddress, data.url);
@@ -516,6 +554,7 @@ export function initVoice({
 			case 'join-ack':
 				voiceState.joined = true;
 				voiceState.participantRosterPrimed = false;
+				playVoicePresenceSound(VOICE_JOIN_SOUND_URL);
 				updateVoiceStatus('Connected to voice');
 				refreshVoiceControls();
 				startVoiceRecorder().catch(()=>{ updateVoiceStatus('Microphone access blocked'); });
@@ -542,6 +581,8 @@ export function initVoice({
 				if(payload.error === 'invalid_token'){
 					voiceState.token = null;
 					voiceState.expiresAt = 0;
+					voiceState.tokenRoomId = null;
+					voiceState.tokenChannelId = null;
 				}
 				updateVoiceStatus(payload.error || 'Voice error');
 				refreshVoiceControls();
@@ -607,6 +648,10 @@ export function initVoice({
 			voiceState.ui.leaveBtn?.addEventListener('click', ()=> leaveVoiceChannel('leave-button'));
 			voiceState.ui.muteBtn?.addEventListener('click', ()=> toggleVoiceMute());
 			enableVoicePopupDragging(popup);
+			if(typeof ResizeObserver !== 'undefined'){
+				voiceState.popupResizeObserver = new ResizeObserver(()=> updateVoiceParticipantsGridLayout());
+				voiceState.popupResizeObserver.observe(popup);
+			}
 			if(fullscreenOnly) setVoicePopupFullscreen(true);
 		}
 		if(voiceState.popup){
@@ -644,6 +689,34 @@ export function initVoice({
 		renderVoiceParticipants(list, version);
 	}
 
+	function updateVoiceParticipantsGridLayout(participantCount){
+		const container = voiceState.ui?.participants;
+		if(!container) return;
+		const count = Number.isFinite(participantCount)
+			? participantCount
+			: container.querySelectorAll('.voice-participant-card[data-uuid]').length;
+		if(!count){
+			container.style.gridTemplateColumns = '';
+			container.dataset.gridColumns = '';
+			container.dataset.gridRows = '';
+			return;
+		}
+		const popupRect = voiceState.popup?.getBoundingClientRect();
+		const isWideLayout = !popupRect || popupRect.width >= popupRect.height;
+		let columns = 1;
+		let rows = 1;
+		if(isWideLayout){
+			columns = Math.max(1, Math.ceil(Math.sqrt(count)));
+			rows = Math.max(1, Math.ceil(count / columns));
+		}else{
+			rows = Math.max(1, Math.ceil(Math.sqrt(count)));
+			columns = Math.max(1, Math.ceil(count / rows));
+		}
+		container.style.gridTemplateColumns = `repeat(${columns}, minmax(0, 1fr))`;
+		container.dataset.gridColumns = String(columns);
+		container.dataset.gridRows = String(rows);
+	}
+
 	async function renderVoiceParticipants(list, version){
 		const state = getState();
 		if(!voiceState.ui.participants) return;
@@ -655,9 +728,11 @@ export function initVoice({
 		if(version !== voiceState.participantsRenderVersion || !voiceState.ui.participants) return;
 		if(!normalized.length){
 			voiceState.ui.participants.innerHTML = '<div class="voice-participant-empty">No one is here yet.</div>';
+			updateVoiceParticipantsGridLayout(0);
 			return;
 		}
 		voiceState.ui.participants.innerHTML = normalized.map(renderVoiceParticipantCard).join('');
+		updateVoiceParticipantsGridLayout(normalized.length);
 		applyVoiceSpeakingHighlights();
 	}
 
@@ -757,12 +832,12 @@ export function initVoice({
 		updateVoiceStatus('Connecting…');
 		refreshVoiceControls();
 		try{
-			await ensureVoiceAuthorization();
+			await ensureVoiceAuthorization(roomId, channelRecord.id);
 			try{
 				await connectVoiceSocket();
 			}catch(err){
 				if(err && err.message === 'invalid_token'){
-					await ensureVoiceAuthorization();
+					await ensureVoiceAuthorization(roomId, channelRecord.id);
 					await connectVoiceSocket();
 				}else{
 					throw err;
@@ -771,7 +846,7 @@ export function initVoice({
 			if(!voiceState.socket || voiceState.socket.readyState !== WebSocket.OPEN){
 				throw new Error('voice_socket_closed');
 			}
-			voiceState.socket.send(JSON.stringify({ type: 'join-voice', roomId, channelId: channelRecord.id }));
+			voiceState.socket.send(JSON.stringify({ type: 'join-voice', roomId, channelId: channelRecord.id, token: voiceState.token }));
 		}catch(err){
 			updateVoiceStatus('Voice unavailable');
 			refreshVoiceControls();
@@ -887,7 +962,6 @@ export function initVoice({
 		}catch(e){}
 	}
 
-
 	function clearVoiceRecorderChunkTimer(){
 		if(!voiceState.mediaRecorderChunkTimer) return;
 		clearTimeout(voiceState.mediaRecorderChunkTimer);
@@ -919,6 +993,30 @@ export function initVoice({
 		try{ stream?.getTracks?.().forEach(track=> track.stop()); }catch(e){}
 	}
 
+	function releaseVoiceCaptureNodes(){
+		if(voiceState.captureProcessorNode){
+			try{ voiceState.captureProcessorNode.disconnect(); }catch(e){}
+			voiceState.captureProcessorNode.onaudioprocess = null;
+			voiceState.captureProcessorNode = null;
+		}
+		if(voiceState.captureMuteNode){
+			try{ voiceState.captureMuteNode.disconnect(); }catch(e){}
+			voiceState.captureMuteNode = null;
+		}
+		if(voiceState.captureSourceNode){
+			try{ voiceState.captureSourceNode.disconnect(); }catch(e){}
+			voiceState.captureSourceNode = null;
+		}
+	}
+
+	function stopVoiceCaptureStream(){
+		releaseVoiceCaptureNodes();
+		if(voiceState.mediaStream){
+			try{ voiceState.mediaStream.getTracks().forEach(track=> track.stop()); }catch(e){}
+			voiceState.mediaStream = null;
+		}
+	}
+
 	function scheduleVoiceRecorderChunk(recorder){
 		if(!recorder || voiceState.mediaRecorder !== recorder) return;
 		clearVoiceRecorderChunkTimer();
@@ -928,15 +1026,48 @@ export function initVoice({
 			try{ recorder.stop(); }catch(e){}
 		}, VOICE_CHUNK_INTERVAL_MS);
 	}
+
 	async function startVoiceRecorder(){
-		if(voiceState.mediaRecorder) return;
+		if(voiceState.mediaRecorder || voiceState.captureProcessorNode) return;
 		const stream = await acquireVoiceStream();
 		voiceState.mediaStream = stream;
+		const audioContext = ensureVoiceAudioContext();
+		if(audioContext && typeof audioContext.createMediaStreamSource === 'function' && typeof audioContext.createScriptProcessor === 'function'){
+			voiceState.captureSampleRate = Number(audioContext.sampleRate) || 48000;
+			const sourceNode = audioContext.createMediaStreamSource(stream);
+			const processorNode = audioContext.createScriptProcessor(VOICE_PCM_BUFFER_SIZE, VOICE_PCM_CHANNELS, VOICE_PCM_CHANNELS);
+			const muteNode = typeof audioContext.createGain === 'function' ? audioContext.createGain() : null;
+			voiceState.captureSourceNode = sourceNode;
+			voiceState.captureProcessorNode = processorNode;
+			voiceState.captureMuteNode = muteNode;
+			applyVoiceMuteToStreamTracks();
+			processorNode.onaudioprocess = (event)=>{
+				if(!voiceState.joined || !voiceState.ready || voiceState.muted) return;
+				const inputBuffer = event && event.inputBuffer;
+				if(!inputBuffer || inputBuffer.numberOfChannels < 1) return;
+				const channelData = inputBuffer.getChannelData(0);
+				if(!channelData || !channelData.length) return;
+				try{
+					const pcmBuffer = float32ToPcm16ArrayBuffer(channelData);
+					sendVoiceChunk(arrayBufferToBase64(pcmBuffer), `audio/pcm;codec=s16le;rate=${voiceState.captureSampleRate};channels=1`);
+				}catch(err){
+					console.warn('voice pcm chunk failed', err);
+				}
+			};
+			sourceNode.connect(processorNode);
+			if(muteNode){
+				muteNode.gain.value = 0;
+				processorNode.connect(muteNode);
+				muteNode.connect(audioContext.destination);
+			}else{
+				processorNode.connect(audioContext.destination);
+			}
+			return;
+		}
 		const options = pickVoiceRecorderOptions();
 		const recorder = options ? new MediaRecorder(stream, options) : null;
 		if(!recorder){
-			try{ stream.getTracks().forEach(track=> track.stop()); }catch(e){}
-			voiceState.mediaStream = null;
+			stopVoiceCaptureStream();
 			throw new Error('media-recorder-missing');
 		}
 		voiceState.mediaRecorder = recorder;
@@ -979,6 +1110,9 @@ export function initVoice({
 	}
 
 	function stopVoiceRecorder(){
+		if(voiceState.captureProcessorNode || voiceState.captureSourceNode){
+			stopVoiceCaptureStream();
+		}
 		if(voiceState.mediaRecorder){
 			const recorder = voiceState.mediaRecorder;
 			recorder._voiceStopRequested = true;
@@ -989,7 +1123,7 @@ export function initVoice({
 				releaseVoiceRecorder(recorder, voiceState.mediaStream);
 			}
 		}
-		if(voiceState.mediaStream && !voiceState.mediaRecorder){
+		if(voiceState.mediaStream && !voiceState.mediaRecorder && !voiceState.captureProcessorNode && !voiceState.captureSourceNode){
 			try{ voiceState.mediaStream.getTracks().forEach(track=> track.stop()); }catch(e){}
 			voiceState.mediaStream = null;
 		}
@@ -1115,7 +1249,7 @@ export function initVoice({
 		const chunkBuffer = arrayBuffer.slice(0);
 		entry.playbackPromise = entry.playbackPromise
 			.catch(()=>{})
-			.then(()=> audioContext.decodeAudioData(chunkBuffer))
+			.then(()=> decodeIncomingVoiceChunk(audioContext, chunkBuffer, mimeType))
 			.then(audioBuffer=> playDecodedVoiceBuffer(entry, audioBuffer))
 			.catch(err=>{
 				console.warn('voice playback failed', err);
@@ -1156,6 +1290,62 @@ export function initVoice({
 			bytes[i] = binaryString.charCodeAt(i);
 		}
 		return bytes.buffer;
+	}
+
+	function float32ToPcm16ArrayBuffer(samples){
+		const buffer = new ArrayBuffer(samples.length * 2);
+		const view = new DataView(buffer);
+		for(let index = 0; index < samples.length; index += 1){
+			const sample = Math.max(-1, Math.min(1, Number(samples[index]) || 0));
+			const value = sample < 0 ? sample * 0x8000 : sample * 0x7fff;
+			view.setInt16(index * 2, Math.round(value), true);
+		}
+		return buffer;
+	}
+
+	function arrayBufferToBase64(arrayBuffer){
+		const bytes = new Uint8Array(arrayBuffer);
+		let binary = '';
+		const chunkSize = 0x8000;
+		for(let offset = 0; offset < bytes.length; offset += chunkSize){
+			const chunk = bytes.subarray(offset, offset + chunkSize);
+			binary += String.fromCharCode(...chunk);
+		}
+		return btoa(binary);
+	}
+
+	function parsePcmMimeType(mimeType){
+		const raw = String(mimeType || '').trim().toLowerCase();
+		if(!raw.startsWith('audio/pcm')) return null;
+		const rateMatch = raw.match(/rate=(\d+)/);
+		const channelsMatch = raw.match(/channels=(\d+)/);
+		return {
+			rate: rateMatch ? Number(rateMatch[1]) : 48000,
+			channels: channelsMatch ? Number(channelsMatch[1]) : 1
+		};
+	}
+
+	function decodePcm16AudioBuffer(audioContext, arrayBuffer, pcmMeta){
+		const rate = Number.isFinite(pcmMeta?.rate) && pcmMeta.rate > 0 ? pcmMeta.rate : 48000;
+		const channels = Number.isFinite(pcmMeta?.channels) && pcmMeta.channels > 0 ? pcmMeta.channels : 1;
+		const frameCount = Math.floor(arrayBuffer.byteLength / (2 * channels));
+		if(!frameCount) throw new Error('pcm_empty');
+		const audioBuffer = audioContext.createBuffer(channels, frameCount, rate);
+		const view = new DataView(arrayBuffer);
+		for(let channelIndex = 0; channelIndex < channels; channelIndex += 1){
+			const output = audioBuffer.getChannelData(channelIndex);
+			for(let frameIndex = 0; frameIndex < frameCount; frameIndex += 1){
+				const offset = (frameIndex * channels + channelIndex) * 2;
+				output[frameIndex] = view.getInt16(offset, true) / 0x8000;
+			}
+		}
+		return audioBuffer;
+	}
+
+	function decodeIncomingVoiceChunk(audioContext, chunkBuffer, mimeType){
+		const pcmMeta = parsePcmMimeType(mimeType);
+		if(pcmMeta) return Promise.resolve(decodePcm16AudioBuffer(audioContext, chunkBuffer, pcmMeta));
+		return audioContext.decodeAudioData(chunkBuffer);
 	}
 
 	if(typeof window !== 'undefined'){

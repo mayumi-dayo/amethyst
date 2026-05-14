@@ -224,6 +224,7 @@ const telemetryService = createTelemetryService({
   io,
   readDB,
   writeDB,
+  isDmRoomId,
   deriveTimezoneFromSource,
   buildUnreadSummaryPayload,
   clearUnreadForConversation

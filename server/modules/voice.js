@@ -156,17 +156,23 @@ function createVoiceService(deps){
 		}
 	}
 
-	function registerVoiceAccessToken(userId, displayName){
+	function registerVoiceAccessToken(userId, displayName, scope={}){
 		cleanupExpiredVoiceTokens();
 		const token = uuidv4();
 		const expiresAt = Date.now() + voiceTokenTtlMs;
-		const meta = { userId, displayName, expiresAt };
+		const meta = {
+			userId,
+			displayName,
+			expiresAt,
+			roomId: scope.roomId || '',
+			channelId: scope.channelId || ''
+		};
 		pendingVoiceTokens.set(token, meta);
 		if(!voiceBridgeSocket || voiceBridgeSocket.readyState !== WebSocket.OPEN){
 			connectVoiceBridge();
 		}
 		if(voiceBridgeReady){
-			sendVoiceBridge({ type: 'register-token', token, userId, displayName, expiresAt });
+			sendVoiceBridge({ type: 'register-token', token, userId, displayName, expiresAt, roomId: meta.roomId, channelId: meta.channelId });
 		}
 		return { token, expiresAt };
 	}
@@ -181,9 +187,20 @@ function createVoiceService(deps){
 				return res.status(503).json({ error: 'voice_unavailable' });
 			}
 			const db = readDB();
+			const roomId = typeof req.body?.roomId === 'string' ? req.body.roomId.trim() : '';
+			const channelId = typeof req.body?.channelId === 'string' ? req.body.channelId.trim() : '';
+			const room = (db.rooms || []).find(entry=>entry && entry.id === roomId);
+			if(!room || !Array.isArray(room.members) || !room.members.includes(req.userId)){
+				return res.status(403).json({ error: 'forbidden' });
+			}
+			const roomChannels = Array.isArray(room.channels) ? room.channels : [];
+			const targetChannel = roomChannels.find(entry=> entry && (entry.channel === channelId || entry.id === channelId));
+			if(!targetChannel || String(targetChannel.type || 'text').toLowerCase() !== 'voice'){
+				return res.status(404).json({ error: 'voice_channel_not_found' });
+			}
 			const user = db.users.find(entry=>entry.uuid === req.userId);
 			const displayName = (user && user.name) ? user.name : req.userId;
-			const tokenInfo = registerVoiceAccessToken(req.userId, displayName);
+			const tokenInfo = registerVoiceAccessToken(req.userId, displayName, { roomId, channelId });
 			res.json({ token: tokenInfo.token, expiresAt: tokenInfo.expiresAt, url: voiceServerUrl });
 		});
 	}

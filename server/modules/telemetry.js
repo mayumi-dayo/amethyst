@@ -6,6 +6,7 @@ function createTelemetryService(deps){
 		io,
 		readDB,
 		writeDB,
+		isDmRoomId,
 		deriveTimezoneFromSource,
 		buildUnreadSummaryPayload,
 		clearUnreadForConversation
@@ -83,6 +84,14 @@ function createTelemetryService(deps){
 		const userMap = activeConversationsByUser.get(userId);
 		if(!userMap) return false;
 		return (userMap.get(conversationKey(roomId, channel)) || 0) > 0;
+	}
+
+	function userCanAccessRoom(roomId, userId){
+		if(!roomId || !userId) return false;
+		const db = readDB();
+		const room = (db.rooms || []).find(entry=>entry && entry.id === roomId);
+		if(room) return Array.isArray(room.members) && room.members.includes(userId);
+		return typeof isDmRoomId === 'function' && isDmRoomId(roomId, userId);
 	}
 
 	function markUserActivity(userId){
@@ -166,6 +175,10 @@ function createTelemetryService(deps){
 
 		socket.on('join', roomId=>{
 			if(isNotificationDaemonSocket) return;
+			if(typeof roomId !== 'string' || !userCanAccessRoom(roomId, uid)){
+				try{ socket.emit('join:error', { roomId, error: 'forbidden' }); }catch(err){}
+				return;
+			}
 			socket.join(roomId);
 			broadcastPresence();
 		});
@@ -199,6 +212,7 @@ function createTelemetryService(deps){
 			if(isNotificationDaemonSocket) return;
 			const { roomId, channel } = data;
 			if(!roomId || !channel) return;
+			if(!userCanAccessRoom(roomId, uid)) return;
 			const typingKey = `${roomId}::${channel}`;
 			const currentState = typingStates.get(socket.id) || new Map();
 			currentState.set(typingKey, { roomId, channel });
@@ -210,6 +224,7 @@ function createTelemetryService(deps){
 			if(isNotificationDaemonSocket) return;
 			const { roomId, channel } = data;
 			if(!roomId || !channel) return;
+			if(!userCanAccessRoom(roomId, uid)) return;
 			const typingKey = `${roomId}::${channel}`;
 			const currentState = typingStates.get(socket.id);
 			if(currentState){

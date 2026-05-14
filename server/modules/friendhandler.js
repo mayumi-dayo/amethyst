@@ -47,6 +47,8 @@ function registerFriendRoutes(app, deps){
 		const db = readDB();
 		const room = db.rooms.find(entry=>entry.id === req.params.id);
 		if(!room) return res.status(404).json({ error: 'room not found' });
+		room.admins = Array.isArray(room.admins) ? room.admins : [];
+		if(!room.admins.includes(req.userId)) return res.status(403).json({ error: 'not admin' });
 		db.roomInvites.push({ id: uuidv4(), roomId: room.id, from: req.userId, to: uuid });
 		writeDB(db);
 		if(uuid) emitRoomInviteNotification(db, req.userId, uuid, room);

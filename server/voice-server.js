@@ -128,7 +128,9 @@ function registerTokenFromMain(message){
   tokenStore.set(message.token, {
     userId: message.userId,
     displayName: message.displayName || message.userId,
-    expiresAt
+    expiresAt,
+    roomId: typeof message.roomId === 'string' ? message.roomId : '',
+    channelId: typeof message.channelId === 'string' ? message.channelId : ''
   });
 }
 
@@ -197,7 +199,13 @@ server.on('connection', (ws, req)=>{
       case 'join-voice':{
         const roomId = typeof msg.roomId === 'string' ? msg.roomId.trim() : '';
         const channelId = typeof msg.channelId === 'string' ? msg.channelId.trim() : '';
+        const joinToken = typeof msg.token === 'string' ? msg.token.trim() : '';
+        const joinEntry = joinToken ? tokenStore.get(joinToken) : null;
         if(!roomId || !channelId) return;
+        if(!joinEntry || joinEntry.expiresAt < Date.now() || joinEntry.userId !== ws.userId || joinEntry.roomId !== roomId || joinEntry.channelId !== channelId){
+          safeSend(ws, { type: 'error', error: 'forbidden' });
+          return;
+        }
         leaveCurrentChannel(ws);
         const key = channelKey(roomId, channelId);
         if(!channelMembers.has(key)) channelMembers.set(key, new Set());

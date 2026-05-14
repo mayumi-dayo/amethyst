@@ -224,6 +224,25 @@ function ensureSpeedDialVoiceRefs(){
 	if(!speedDialUi.deviceBackBtn) speedDialUi.deviceBackBtn = document.getElementById('speed-dial-device-back');
 }
 
+function renderVoiceInputButtonLabel(button, preferredInputLabel){
+	if(!button) return;
+	const labelText = typeof preferredInputLabel === 'string' ? preferredInputLabel.trim() : '';
+	button.replaceChildren();
+	const prefix = document.createElement('span');
+	prefix.className = 'speed-dial-input-device-label';
+	prefix.textContent = 'Input device';
+	button.appendChild(prefix);
+	if(labelText){
+		const value = document.createElement('span');
+		value.className = 'speed-dial-input-device-name';
+		value.textContent = labelText;
+		button.appendChild(value);
+		button.title = `Input device: ${labelText}`;
+	}else{
+		button.removeAttribute('title');
+	}
+}
+
 export function updateSpeedDialVoiceUi(){
 	ensureSpeedDialVoiceRefs();
 	const voiceState = getVoiceState();
@@ -234,8 +253,7 @@ export function updateSpeedDialVoiceUi(){
 		speedDialUi.voiceMuteBtn.setAttribute('aria-pressed', voiceState?.muted ? 'true' : 'false');
 	}
 	if(speedDialUi.voiceInputBtn){
-		const label = voiceState?.preferredInputLabel ? ` (${voiceState.preferredInputLabel})` : '';
-		speedDialUi.voiceInputBtn.textContent = `Input device${label}`;
+		renderVoiceInputButtonLabel(speedDialUi.voiceInputBtn, voiceState?.preferredInputLabel || '');
 	}
 }
 

@@ -8,7 +8,7 @@ body.mobile-app #topbar .topbtn{margin-right:0}
 body.mobile-app .top-user-center{flex:0 1 auto;min-width:0;padding:0;align-items:flex-start;justify-content:center}
 body.mobile-app .top-user-center .user-text{min-width:0}
 body.mobile-app .top-user-center .user-name,body.mobile-app .top-user-center .user-uuid{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-body.mobile-app .speed-dial-modal-backdrop{z-index:220;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);align-items:flex-end;justify-content:center;background:rgba(0,0,0,0.55)}
+body.mobile-app .speed-dial-modal-backdrop{z-index:520;padding:16px 16px calc(env(safe-area-inset-bottom,0px) + 16px);align-items:flex-end;justify-content:center;background:rgba(0,0,0,0.55)}
 body.mobile-app .speed-dial-modal-backdrop[hidden]{display:none !important}
 body.mobile-app .speed-dial-mobile-modal{width:min(100%,360px);max-width:360px;padding:0;margin:0;border:0;background:transparent;box-shadow:none;display:block}
 body.mobile-app .speed-dial-popup.speed-dial-mobile-popup{position:static;top:auto;right:auto;width:100%;min-height:0;max-height:min(calc(var(--mobile-viewport-height,100dvh) - 108px),520px);padding:12px;border:2px solid var(--border);box-shadow:0 12px 28px rgba(0,0,0,0.35);overflow:auto}
@@ -175,7 +175,12 @@ body.mobile-app .md-audio-player .md-audio-meta{grid-area:meta;justify-self:end}
 body.mobile-app .md-audio-player .md-audio-download{grid-area:download;justify-self:end}
 body.mobile-app .voice-popup.voice-popup-fullscreen{width:100vw;height:var(--mobile-viewport-height,100dvh);display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
 body.mobile-app .voice-popup.voice-popup-fullscreen .voice-popup-body{flex:1 1 auto;min-height:0;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 92px);overflow:auto;display:block}
-body.mobile-app .voice-popup.voice-popup-fullscreen .voice-popup-body .voice-participants{display:grid;grid-template-columns:1fr;gap:12px;overflow:visible}
+body.mobile-app .voice-popup.voice-popup-fullscreen .voice-popup-body .voice-participants{display:grid;gap:12px;overflow:visible}
 body.mobile-app .voice-popup.voice-popup-fullscreen .voice-floating-panel{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:none;justify-content:center;flex-wrap:nowrap;margin:0;z-index:410}
 body.mobile-app .voice-popup.voice-popup-fullscreen .voice-floating-panel .btn{flex:1 1 0;min-width:0}
+body.mobile-app .voice-popup.voice-popup-panel-fullscreen{display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box}
+body.mobile-app .voice-popup.voice-popup-panel-fullscreen .voice-popup-body{flex:1 1 auto;min-height:0;padding:12px 12px calc(env(safe-area-inset-bottom,0px) + 92px);overflow:auto;display:block}
+body.mobile-app .voice-popup.voice-popup-panel-fullscreen .voice-popup-body .voice-participants{display:grid;gap:12px;overflow:visible}
+body.mobile-app .voice-popup.voice-popup-panel-fullscreen .voice-floating-panel{position:absolute;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 12px);transform:none;justify-content:center;flex-wrap:nowrap;margin:0;z-index:410}
+body.mobile-app .voice-popup.voice-popup-panel-fullscreen .voice-floating-panel .btn{flex:1 1 0;min-width:0}
 body.mobile-app textarea{font-size:16px}
