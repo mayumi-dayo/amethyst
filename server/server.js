@@ -185,11 +185,8 @@ app.get('/app.conf', (req, res)=>{
   res.set('Cache-Control', 'no-store');
   res.send(`${trimmed}${suffix}`);
 });
-app.get('/notificationdaemon.js', (req, res)=>{
-  res.sendFile(path.join(ASSETS_DIR, 'notificationdaemon.js'));
-});
-app.get('/sw.js', (req, res)=>{
-  res.sendFile(path.join(ASSETS_DIR, 'notificationdaemon.js'));
+app.get('/amethyst-daemon.js', (req, res)=>{
+  res.sendFile(path.join(ASSETS_DIR, 'amethyst-daemon.js'));
 });
 app.get('/manifest.webmanifest', (req, res)=>{
   res.sendFile(path.join(ASSETS_DIR, 'manifest.webmanifest'));

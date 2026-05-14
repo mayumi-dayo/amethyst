@@ -49,6 +49,7 @@ export function initVoice({
 	const DEFAULT_VOICE_RECORDER_AUDIO_BITS_PER_SECOND = 64000;
 	const VOICE_DEVICE_ID_KEY = 'voice:inputDeviceId';
 	const VOICE_DEVICE_LABEL_KEY = 'voice:inputDeviceLabel';
+	const VOICE_MUTED_KEY = 'voice:muted';
 	const VOICE_PLAYBACK_IDLE_MS = 15000;
 	const VOICE_PLAYBACK_LEAD_SECONDS = 0.05;
 	const VOICE_MAX_BUFFERED_SECONDS = 0.75;
@@ -203,6 +204,12 @@ export function initVoice({
 		}catch(e){ voiceState.preferredInputLabel = ''; }
 	}
 
+	function loadVoiceMutePreference(){
+		try{
+			voiceState.muted = localStorage.getItem(VOICE_MUTED_KEY) === 'true';
+		}catch(e){ voiceState.muted = false; }
+	}
+
 	function persistVoiceDevicePreference(){
 		try{
 			if(voiceState.preferredInputDeviceId){
@@ -217,6 +224,12 @@ export function initVoice({
 			}else{
 				localStorage.removeItem(VOICE_DEVICE_LABEL_KEY);
 			}
+		}catch(e){}
+	}
+
+	function persistVoiceMutePreference(){
+		try{
+			localStorage.setItem(VOICE_MUTED_KEY, voiceState.muted ? 'true' : 'false');
 		}catch(e){}
 	}
 
@@ -502,7 +515,6 @@ export function initVoice({
 				break;
 			case 'join-ack':
 				voiceState.joined = true;
-				voiceState.muted = false;
 				voiceState.participantRosterPrimed = false;
 				updateVoiceStatus('Connected to voice');
 				refreshVoiceControls();
@@ -619,7 +631,7 @@ export function initVoice({
 			voiceState.ui.leaveBtn.disabled = !voiceState.joined;
 		}
 		if(voiceState.ui.muteBtn){
-			voiceState.ui.muteBtn.disabled = !voiceState.joined;
+			voiceState.ui.muteBtn.disabled = false;
 		}
 		updateVoiceChrome();
 		updateSpeedDialVoiceUi();
@@ -712,6 +724,16 @@ export function initVoice({
 
 	function openVoiceChannel(roomId, channelRecord){
 		if(!roomId || !channelRecord) return;
+		const targetChannelId = channelRecord.id || '';
+		const isCurrentChannel = voiceState.joined
+			&& voiceState.currentRoomId === roomId
+			&& voiceState.currentChannelId === targetChannelId;
+		if(isCurrentChannel){
+			if(voiceState.popupHidden || !voiceState.popup){
+				ensureVoicePopup(roomId, channelRecord);
+			}
+			return;
+		}
 		voiceState.currentRoomId = roomId;
 		voiceState.currentChannel = channelRecord;
 		voiceState.currentChannelId = channelRecord.id;
@@ -769,7 +791,6 @@ export function initVoice({
 			try{ voiceState.socket.send(JSON.stringify({ type: 'leave-voice' })); }catch(e){}
 		}
 		voiceState.joined = false;
-		voiceState.muted = false;
 		voiceState.participantRosterPrimed = false;
 		if(voiceState.speakingTimers){
 			Object.values(voiceState.speakingTimers).forEach(timer=> clearTimeout(timer));
@@ -796,8 +817,8 @@ export function initVoice({
 	}
 
 	function toggleVoiceMute(){
-		if(!voiceState.joined) return;
 		voiceState.muted = !voiceState.muted;
+		persistVoiceMutePreference();
 		applyVoiceMuteToStreamTracks();
 		updateVoiceMuteButton();
 		sendVoiceMuteState();
@@ -808,6 +829,7 @@ export function initVoice({
 			voiceState.ui.muteBtn.dataset.muted = voiceState.muted ? '1' : '0';
 			voiceState.ui.muteBtn.setAttribute('aria-pressed', voiceState.muted ? 'true' : 'false');
 			voiceState.ui.muteBtn.classList.toggle('is-muted', !!voiceState.muted);
+			voiceState.ui.muteBtn.textContent = voiceState.muted ? 'Unmute' : 'Mute';
 		}
 		updateSpeedDialVoiceUi();
 	}
@@ -1143,6 +1165,8 @@ export function initVoice({
 	}
 
 	loadVoiceDevicePreference();
+	loadVoiceMutePreference();
+	updateVoiceMuteButton();
 	updateSpeedDialVoiceUi();
 
 	return {

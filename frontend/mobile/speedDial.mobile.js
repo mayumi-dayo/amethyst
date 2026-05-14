@@ -283,13 +283,11 @@ function ensureSpeedDialVoiceRefs(){
 export function updateSpeedDialVoiceUi(){
 	ensureSpeedDialVoiceRefs();
 	const voiceState = getVoiceState();
-	const joined = !!voiceState?.joined;
-	if(speedDialUi.voiceSection){
-		speedDialUi.voiceSection.classList.toggle('disabled', !joined);
-	}
 	if(speedDialUi.voiceMuteBtn){
-		speedDialUi.voiceMuteBtn.disabled = !joined;
+		speedDialUi.voiceMuteBtn.disabled = false;
 		speedDialUi.voiceMuteBtn.textContent = voiceState?.muted ? 'Unmute' : 'Mute';
+		speedDialUi.voiceMuteBtn.classList.toggle('is-muted', !!voiceState?.muted);
+		speedDialUi.voiceMuteBtn.setAttribute('aria-pressed', voiceState?.muted ? 'true' : 'false');
 	}
 	if(speedDialUi.voiceInputBtn){
 		const label = voiceState?.preferredInputLabel ? ` (${voiceState.preferredInputLabel})` : '';
@@ -298,14 +296,7 @@ export function updateSpeedDialVoiceUi(){
 }
 
 function handleSpeedDialVoiceMute(){
-	const voiceState = getVoiceState();
-	if(!voiceState?.joined){
-		setSpeedDialFeedback('Join a voice channel to control mute.', true);
-		return;
-	}
 	speedDialDeps.toggleVoiceMute();
-	const nextVoiceState = getVoiceState();
-	setSpeedDialFeedback(nextVoiceState?.muted ? 'Microphone muted.' : 'Microphone live.', false);
 }
 
 function showSpeedDialDevicePicker(){

@@ -4,18 +4,36 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "description": "Internet Messenger and Microblogging",
+  "description": "Internet chatrooms, messaging, and microblogging",
+  "categories": ["social", "communication"],
   "icons": [
     {
-      "src": "/amethyst.png",
+      "src": "/highresicon.png",
       "sizes": "512x512",
       "type": "image/png"
     },
     {
-      "src": "/amethyst.png",
+      "src": "/highresicon.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "/import/screenshots/chat.jpg",
+      "sizes": "1200x2479",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/import/screenshots/roomchannels.jpg",
+      "sizes": "1200x2478",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/import/screenshots/blogs.jpg",
+      "sizes": "1200x2478",
+      "type": "image/jpeg"
     }
   ]
 }

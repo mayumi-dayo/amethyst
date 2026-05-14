@@ -93,6 +93,7 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .speed-dial-voice-section.disabled{opacity:0.5}
 .speed-dial-voice-buttons{display:flex;gap:8px;flex-wrap:nowrap;align-items:center}
 .speed-dial-voice-buttons .btn{white-space:nowrap}
+.speed-dial-voice-mute.is-muted{background:#c0392b;color:#fff;border-color:#922b21}
 
 .setting-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;border:2px solid var(--border);background:var(--surface2);color:var(--text);padding:10px 12px;font-weight:700;cursor:pointer;gap:8px;transition:border 0.15s,background 0.15s}
 .setting-toggle .setting-toggle-label{flex:1;text-align:left;white-space:normal;line-height:1.2}

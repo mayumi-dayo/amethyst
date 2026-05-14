@@ -138,7 +138,7 @@ export async function initI18n(){
   await loadLang(getLang());
 }
 
-const SERVICE_WORKER_URL = '/notificationdaemon.js';
+const SERVICE_WORKER_URL = '/amethyst-daemon.js';
 const APP_CONF_URL = '/app.conf';
 let runtimeConfigPromise = null;
 
@@ -214,9 +214,14 @@ export function registerLayoutServiceWorker(){
   if(typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
   const isLocalhost = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
   if(!window.isSecureContext && !isLocalhost) return;
-  window.addEventListener('load', async ()=>{
+  const registerWorker = ()=>{
     navigator.serviceWorker.register(SERVICE_WORKER_URL).catch(err=>{
       console.warn('Service worker registration failed', err);
     });
-  }, { once: true });
+  };
+  if(document.readyState === 'complete'){
+    registerWorker();
+    return;
+  }
+  window.addEventListener('load', registerWorker, { once: true });
 }
