@@ -107,7 +107,7 @@ const MAX_VOICECHAT_BITRATE_KBPS = getMaxVoicechatBitrate(process.env.MAX_VOICEC
 const CLIENT_CACHE_DATA = getBooleanConfigValue(process.env.CLIENT_CACHE_DATA, SERVER_CONF.client_cache_data) ?? true;
 const DEBUG_FRONTEND = getBooleanConfigValue(process.env.DEBUG_FRONTEND, process.env.DEBUG, SERVER_CONF.debug) ?? false;
 const MAX_FILE_UPLOAD_SIZE_BYTES = parseByteSizeConfigValue(process.env.MAX_FILE_UPLOAD_SIZE, SERVER_CONF.max_file_upload_size, 20 * 1024 * 1024);
-const PUSH_SUBJECT = getStringConfigValue(process.env.PUSH_SUBJECT, SERVER_CONF.push_subject, 'mailto:noreply@amethyst.local');
+const PUSH_SUBJECT = getStringConfigValue(process.env.PUSH_SUBJECT, SERVER_CONF.push_subject, 'mailto:amethyst.noreply@proton.me');
 const PUSH_PUBLIC_KEY = getStringConfigValue(process.env.PUSH_PUBLIC_KEY, SERVER_CONF.push_public_key, SERVER_CONF.vapid_public_key);
 const PUSH_PRIVATE_KEY = getStringConfigValue(process.env.PUSH_PRIVATE_KEY, SERVER_CONF.push_private_key, SERVER_CONF.vapid_private_key);
 const FRONTEND_ENTRY_FILE = DEBUG_FRONTEND ? 'debug.html' : 'index.html';
@@ -259,6 +259,7 @@ const notificationService = createNotificationService({
   pushPublicKey: PUSH_PUBLIC_KEY,
   pushPrivateKey: PUSH_PRIVATE_KEY,
   getUserById,
+  logger: console,
   resolveMessageRecipients
 });
 
