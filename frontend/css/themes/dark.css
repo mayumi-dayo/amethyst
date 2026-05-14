@@ -1,0 +1,10 @@
+:root[data-theme="dark"]{ --bg:#121212;--panel:#1e1e1e;--border:#444;--text:#e6e6e6;--muted:#bfbfbf;--surface:#1a1a1a;--surface2:#222;--link:#2b2b2b;--bg-active:var(--link) }
+:root[data-theme="dark"] .topbtn{background:var(--panel);border-color:var(--border)}
+:root[data-theme="dark"] .topbtn.active{background:var(--surface2)}
+:root[data-theme="dark"] .message{border-color:#333;background:#181818}
+:root[data-theme="dark"] .message-group{border-color:#333;background:#181818}
+:root[data-theme="dark"] .channel-welcome-header{border-color:rgba(255,255,255,0.12);color:#ddd}
+:root[data-theme="dark"] .chat-loading{color:#bbb}
+:root[data-theme="dark"] .chat-history{border-color:#333;background:#151515}
+:root[data-theme="dark"] .rooms-list .room:hover{background:rgba(255,255,255,0.08)}
+:root[data-theme="dark"] #blogs-list{border-color:#333;background:#1a1a1a}

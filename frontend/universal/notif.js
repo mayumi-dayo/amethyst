@@ -12,7 +12,8 @@ const PUSH_UNSUBSCRIBE_PATH = '/api/push/unsubscribe';
 let notificationDaemonSyncPromise = null;
 
 function clonePushSubscription(value){
-	if(typeof structuredClone === 'function') return structuredClone(value);
+	if(!value) return null;
+	if(typeof value.toJSON === 'function') return value.toJSON();
 	return JSON.parse(JSON.stringify(value));
 }
 
@@ -48,7 +49,9 @@ async function getServiceWorkerRegistration(){
 	if(!pushNotificationsSupported()) return null;
 	try{
 		const existing = await navigator.serviceWorker.getRegistration();
-		return existing || null;
+		if(existing) return existing;
+		const readyRegistration = await navigator.serviceWorker.ready.catch(()=> null);
+		return readyRegistration || null;
 	}catch(e){
 		return null;
 	}

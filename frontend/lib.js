@@ -138,6 +138,17 @@ export async function initI18n(){
   await loadLang(getLang());
 }
 
+export function syncThemeColorWithCurrentTheme(){
+  if(typeof document === 'undefined' || typeof window === 'undefined') return;
+  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  if(!themeColorMeta) return;
+  try{
+    const computed = window.getComputedStyle(document.documentElement);
+    const background = computed.getPropertyValue('--bg').trim();
+    if(background) themeColorMeta.setAttribute('content', background);
+  }catch(e){}
+}
+
 const SERVICE_WORKER_URL = '/amethyst-daemon.js';
 const APP_CONF_URL = '/app.conf';
 let runtimeConfigPromise = null;

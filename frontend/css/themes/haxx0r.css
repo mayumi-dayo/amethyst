@@ -1,0 +1,23 @@
+:root[data-theme="haxx0r"]{
+	--bg:#000000;
+	--panel:#000000;
+	--border:#000000;
+	--text:#00f00c;
+	--muted:#00ff0d;
+	--surface:#000000;
+	--surface2:#000000;
+	--link:#0f8100;
+	--bg-active:var(--link);
+}
+:root[data-theme="haxx0r"] #topbar{background:linear-gradient(#000000,#000000)}
+:root[data-theme="haxx0r"] .chat-history{background:#000000;border-color:#00cf0a}
+:root[data-theme="haxx0r"] .message{background:#000000;border-color:#00cf0a}
+:root[data-theme="haxx0r"] .message-group{background:#000000;border-color:#00f00c}
+:root[data-theme="haxx0r"] .message .msg-time{color:#00f00c}
+:root[data-theme="haxx0r"] .message-attach img{border-color:#00f00c}
+:root[data-theme="haxx0r"] .message-attach video{border-color:#00f00c;background:#000000}
+:root[data-theme="haxx0r"] .chat-input-row{background:#000000;border-top-color:#00f00c}
+:root[data-theme="haxx0r"] textarea,#main[data-theme="haxx0r"] input{background:#000000;color:#00f00c;border-color:#00f00c}
+:root[data-theme="haxx0r"] .rooms-list .room:hover{background:rgba(255, 107, 107, 0)}
+:root[data-theme="haxx0r"] .topbtn{background:#000000;border-color:#00f00c;color:#00f00c}
+:root[data-theme="haxx0r"] .topbtn.active{background:#000000}

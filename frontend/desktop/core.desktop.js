@@ -15,7 +15,8 @@ import {
   BLOG_PAGE_SIZE,
   DEFAULT_ROLE_COLOR,
   ADMIN_ROLE_NAME,
-  CUSTOM_FONT_STYLE_ID
+  CUSTOM_FONT_STYLE_ID,
+  syncThemeColorWithCurrentTheme
 } from '/lib.js';
 import { setDesktopShared } from '/desktop/shared.desktop.js';
 import {
@@ -946,6 +947,7 @@ function setTheme(theme){
 function applyTheme(theme){
   const th = theme || getTheme();
   try{ document.documentElement.setAttribute('data-theme', th); }catch(e){}
+  try{ syncThemeColorWithCurrentTheme(); }catch(e){}
 }
 
 function getDefaultAppFontFamily(){

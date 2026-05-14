@@ -1,0 +1,28 @@
+:root[data-theme="mlm"]{
+	--bg:#3f8f71;
+	--panel:#5155ce;
+	--border:#a1ffdb;
+	--text:#ffffff;
+	--muted:#cffcff;
+	--surface:#5155ce;
+	--surface2:#3f8f71;
+	--link:#5bd0ac;
+	--grad-start:#3f8f71;
+	--grad-end:#5155ce;
+	--bg-active:var(--link);
+}
+:root[data-theme="mlm"] #topbar{background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
+:root[data-theme="mlm"] body{background:linear-gradient(180deg,var(--grad-start) 0%,var(--grad-end) 100%)}
+:root[data-theme="mlm"] .chat-history{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
+:root[data-theme="mlm"] .message{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border);color:var(--text)}
+:root[data-theme="mlm"] .message-group{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}
+:root[data-theme="mlm"] .message .msg-time{color:var(--muted)}
+:root[data-theme="mlm"] .message-attach img{border-color:var(--border)}
+:root[data-theme="mlm"] .message-attach video{border-color:var(--border);background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
+:root[data-theme="mlm"] .chat-input-row{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-top-color:var(--border)}
+:root[data-theme="mlm"] textarea,#main[data-theme="mlm"] input{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));color:var(--text);border-color:var(--border)}
+:root[data-theme="mlm"] .rooms-list .room:hover{background:rgba(255,122,89,0.06)}
+:root[data-theme="mlm"] .topbtn{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border);color:var(--text)}
+:root[data-theme="mlm"] .topbtn.active{background:linear-gradient(135deg,var(--grad-end),var(--grad-start))}
+:root[data-theme="mlm"] #main{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
+:root[data-theme="mlm"] .window{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}

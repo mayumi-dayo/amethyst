@@ -1,0 +1,28 @@
+:root[data-theme="lesbian"]{
+	--bg:rgb(255, 153, 0);
+	--panel:#ff7288;
+	--border:#ffd6a1;
+	--text:#ffffff;
+	--muted:#ffbfc9;
+	--surface:#ff6d79;
+	--surface2:#ff8629;
+	--link:#ff7a59;
+	--grad-start:#ff923f;
+	--grad-end:#ff6f7b;
+	--bg-active:var(--link);
+}
+:root[data-theme="lesbian"] #topbar{background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
+:root[data-theme="lesbian"] body{background:linear-gradient(180deg,var(--grad-start) 0%,var(--grad-end) 100%)}
+:root[data-theme="lesbian"] .chat-history{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
+:root[data-theme="lesbian"] .message{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border);color:var(--text)}
+:root[data-theme="lesbian"] .message-group{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}
+:root[data-theme="lesbian"] .message .msg-time{color:var(--muted)}
+:root[data-theme="lesbian"] .message-attach img{border-color:var(--border)}
+:root[data-theme="lesbian"] .message-attach video{border-color:var(--border);background:linear-gradient(135deg,var(--grad-start),var(--grad-end))}
+:root[data-theme="lesbian"] .chat-input-row{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-top-color:var(--border)}
+:root[data-theme="lesbian"] textarea,#main[data-theme="lesbian"] input{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));color:var(--text);border-color:var(--border)}
+:root[data-theme="lesbian"] .rooms-list .room:hover{background:rgba(255,122,89,0.06)}
+:root[data-theme="lesbian"] .topbtn{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border);color:var(--text)}
+:root[data-theme="lesbian"] .topbtn.active{background:linear-gradient(135deg,var(--grad-end),var(--grad-start))}
+:root[data-theme="lesbian"] #main{background:linear-gradient(135deg,var(--grad-start),var(--grad-end));border-color:var(--border)}
+:root[data-theme="lesbian"] .window{background:linear-gradient(135deg,var(--grad-end),var(--grad-start));border-color:var(--border)}

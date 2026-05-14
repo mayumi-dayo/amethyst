@@ -1,4 +1,4 @@
-const SHELL_CACHE_NAME = 'amethyst-shell-v20260513a';
+const SHELL_CACHE_NAME = 'amethyst-shell-v20260513b';
 const IMAGE_CACHE_NAME = 'amethyst-images-v20260513a';
 const APP_SHELL = [
   '/',
@@ -7,7 +7,19 @@ const APP_SHELL = [
   '/css/styles.shared.css',
   '/css/styles.desktop.css',
   '/css/styles.mobile.css',
-  '/css/themes.css',
+  '/css/themes/themes.css',
+  '/css/themes/dark.css',
+  '/css/themes/forest.css',
+  '/css/themes/pico.css',
+  '/css/themes/lavender.css',
+  '/css/themes/tropical.css',
+  '/css/themes/deep-ocean.css',
+  '/css/themes/crimson.css',
+  '/css/themes/haxx0r.css',
+  '/css/themes/lesbian.css',
+  '/css/themes/mlm.css',
+  '/css/themes/cheeto.css',
+  '/css/themes/sakura.css',
   '/desktop/core.desktop.js?v=20260422h',
   '/mobile/core.mobile.js?v=20260422h',
   '/i18n/en.json',
@@ -96,7 +108,8 @@ self.addEventListener('fetch', event=>{
     || url.pathname === '/css/styles.shared.css'
     || url.pathname === '/css/styles.desktop.css'
     || url.pathname === '/css/styles.mobile.css'
-    || url.pathname === '/css/themes.css'
+    || url.pathname === '/css/themes/themes.css'
+    || url.pathname.startsWith('/css/themes/')
     || url.pathname === '/desktop/core.desktop.js'
     || url.pathname === '/mobile/core.mobile.js'
     || url.pathname.startsWith('/i18n/');

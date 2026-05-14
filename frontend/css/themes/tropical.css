@@ -1,0 +1,23 @@
+:root[data-theme="tropical"]{
+	--bg:#06283d;
+	--panel:#0b3a54;
+	--border:#2e8fb5;
+	--text:#e8f7ff;
+	--muted:#9ed7f0;
+	--surface:#0f4a66;
+	--surface2:#1b6b8a;
+	--link:#5ec7ff;
+	--bg-active:var(--link);
+}
+:root[data-theme="tropical"] #topbar{background:linear-gradient(#0b3a54,#06283d)}
+:root[data-theme="tropical"] .chat-history{background:#062a3b;border-color:#2e8fb5}
+:root[data-theme="tropical"] .message{background:#0e3b52;border-color:#2e8fb5}
+:root[data-theme="tropical"] .message-group{background:#0e3b52;border-color:#2e8fb5}
+:root[data-theme="tropical"] .message .msg-time{color:#9ed7f0}
+:root[data-theme="tropical"] .message-attach img{border-color:#2e8fb5}
+:root[data-theme="tropical"] .message-attach video{border-color:#2e8fb5;background:#06283d}
+:root[data-theme="tropical"] .chat-input-row{background:#0b3a54;border-top-color:#2e8fb5}
+:root[data-theme="tropical"] textarea,#main[data-theme="tropical"] input{background:#0f4a66;color:#e8f7ff;border-color:#2e8fb5}
+:root[data-theme="tropical"] .rooms-list .room:hover{background:rgba(94, 199, 255, 0)}
+:root[data-theme="tropical"] .topbtn{background:#0b3a54;border-color:#2e8fb5;color:#e8f7ff}
+:root[data-theme="tropical"] .topbtn.active{background:#1b6b8a}
