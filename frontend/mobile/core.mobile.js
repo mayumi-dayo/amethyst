@@ -267,6 +267,7 @@ configureMobileAnimationController({
 });
 
 let mobileViewportSyncBound = false;
+let mobileViewportBaselineHeight = 0;
 
 function getRouteButtons(){
   return qsa('.topbtn[data-route]');
@@ -302,11 +303,57 @@ function isMobileShellActive(){
   return !!document.body?.classList.contains('mobile-app');
 }
 
+function isIosSafariViewportHost(){
+  const nav = typeof navigator === 'object' && navigator ? navigator : null;
+  if(!nav) return false;
+  const userAgent = String(nav.userAgent || '');
+  const platform = String(nav.platform || '');
+  const vendor = String(nav.vendor || '');
+  const isAppleMobile = /iP(?:ad|hone|od)/i.test(userAgent)
+    || /iP(?:ad|hone|od)/i.test(platform)
+    || (platform === 'MacIntel' && Number(nav.maxTouchPoints || 0) > 1);
+  if(!isAppleMobile) return false;
+  const isSafariEngine = /Apple/i.test(vendor) && /WebKit/i.test(userAgent);
+  if(!isSafariEngine) return false;
+  return !/(CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser|DuckDuckGo)/i.test(userAgent);
+}
+
+function hasActiveKeyboardEditable(){
+  const activeEl = document.activeElement;
+  if(!activeEl || !(activeEl instanceof HTMLElement)) return false;
+  if(activeEl instanceof HTMLTextAreaElement) return true;
+  if(activeEl instanceof HTMLInputElement){
+    const inputType = String(activeEl.type || 'text').toLowerCase();
+    return inputType !== 'button'
+      && inputType !== 'submit'
+      && inputType !== 'reset'
+      && inputType !== 'checkbox'
+      && inputType !== 'radio'
+      && inputType !== 'file'
+      && inputType !== 'range'
+      && inputType !== 'color';
+  }
+  return activeEl.isContentEditable;
+}
+
 function syncMobileViewportMetrics(){
   const rootStyle = document.documentElement?.style;
   if(!rootStyle) return;
   const vv = window.visualViewport;
-  const viewportHeight = vv && Number.isFinite(vv.height) ? vv.height : window.innerHeight;
+  const isIosSafari = isIosSafariViewportHost();
+  const useVisualViewportHeight = !isIosSafari;
+  const measuredHeight = useVisualViewportHeight && vv && Number.isFinite(vv.height)
+    ? vv.height
+    : window.innerHeight;
+  let viewportHeight = measuredHeight;
+  if(isIosSafari && Number.isFinite(measuredHeight) && measuredHeight > 0){
+    if(!hasActiveKeyboardEditable() || measuredHeight >= mobileViewportBaselineHeight){
+      mobileViewportBaselineHeight = Math.round(measuredHeight);
+    }
+    if(hasActiveKeyboardEditable() && mobileViewportBaselineHeight > 0){
+      viewportHeight = mobileViewportBaselineHeight;
+    }
+  }
   if(Number.isFinite(viewportHeight) && viewportHeight > 0){
     rootStyle.setProperty('--mobile-viewport-height', `${Math.round(viewportHeight)}px`);
   }
