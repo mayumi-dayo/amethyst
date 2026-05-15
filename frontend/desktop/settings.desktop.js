@@ -65,6 +65,7 @@ export async function renderSettingsPage(el){
     { id: 'panel-logout', label: t('logout') || 'Logout' }
   ];
   const navButtons = navItems.map(item=>`<button class="btn room-settings-nav-btn" data-target="${item.id}">${escapeHtml(item.label)}</button>`).join('');
+  const defaultPanelId = navItems[0]?.id || 'panel-customisation';
   const customFontUrlValue = escapeHtml(me.customFontUrl || '');
   const customFontNameValue = escapeHtml(me.customFontName || '');
   const customFontButtonLabel = escapeHtml((me.customFontUrl ? t('reset_font_to_default') : t('use_custom_font')) || (me.customFontUrl ? 'Reset font to default' : 'Use custom font'));
@@ -153,7 +154,7 @@ export async function renderSettingsPage(el){
     </div>
   `;
   el.innerHTML = `
-    <div class="room-settings-layout">
+    <div class="room-settings-layout desktop-settings-layout">
       <div class="room-settings-nav">
         <div class="room-settings-nav-header">
           <span>${escapeHtml(t('settings')||'Settings')}</span>
@@ -426,12 +427,25 @@ export async function renderSettingsPage(el){
   });
   const logoutSettings = qs('#logout-settings');
   if(logoutSettings){ logoutSettings.addEventListener('click', ()=>{ logout(); }); }
-  getDesktopShared().qsa('.room-settings-nav-btn').forEach(btn=>{
+  const navButtonsInPanel = Array.from(el.querySelectorAll('.room-settings-nav-btn[data-target]'));
+  const panelEls = Array.from(el.querySelectorAll('.room-settings-panel'));
+  const setActivePanel = (targetId)=>{
+    const nextTargetId = targetId || defaultPanelId;
+    navButtonsInPanel.forEach(btn=>{
+      const isActive = btn.dataset.target === nextTargetId;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+    panelEls.forEach(panelEl=>{
+      panelEl.hidden = panelEl.id !== nextTargetId;
+    });
+  };
+  navButtonsInPanel.forEach(btn=>{
     btn.addEventListener('click', ()=>{
       const targetId = btn.dataset.target;
       if(!targetId) return;
-      const targetEl = document.getElementById(targetId);
-      if(targetEl){ targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      setActivePanel(targetId);
     });
   });
+  setActivePanel(defaultPanelId);
 }

@@ -2326,7 +2326,7 @@ async function renderRoomSettings(el){
   const defaultNotificationChannel = (channelRecords.find(record => record && record.type !== 'voice') || channelRecords[0] || {}).id || '';
   const selectedNotificationChannel = roomObj?.notificationChannel || settings.notificationChannel || defaultNotificationChannel;
   const adminPanels = !isAdmin ? '' : `
-      <div id="panel-room-admin" class="window room-admin-panel">
+      <div id="panel-room-admin" class="window room-settings-panel room-admin-panel">
         <h3 style="margin:0 0 8px 0">${t('room_admin')}</h3>
         <div style="margin-top:6px;display:flex;align-items:center;gap:8px">
           <label style="width:120px">${t('room_name')}</label>
@@ -2363,7 +2363,7 @@ async function renderRoomSettings(el){
           <button id="admin-delete" class="btn" style="margin-left:auto;background:#c33;color:#fff;border-color:#900">${t('delete_room')}</button>
         </div>
       </div>
-        <div id="panel-room-channels" class="window room-admin-panel room-admin-split">
+        <div id="panel-room-channels" class="window room-settings-panel room-admin-panel room-admin-split">
         <h3 style="margin:0 0 8px 0">${t('channels_label') || 'Channels'}</h3>
           <div style="margin:0 0 12px 0;display:flex;align-items:center;gap:8px">
             <label for="room-notification-channel" style="min-width:140px">${escapeHtml(t('notification_channel') || 'Notification channel')}</label>
@@ -2382,7 +2382,7 @@ async function renderRoomSettings(el){
             <div id="admin-channel-detail" class="room-admin-detail"></div>
           </div>
       </div>
-        <div id="panel-room-roles" class="window room-admin-panel room-admin-split">
+        <div id="panel-room-roles" class="window room-settings-panel room-admin-panel room-admin-split">
         <h3 style="margin:0 0 8px 0">${t('roles_label') || 'Roles'}</h3>
           <div class="room-admin-split-columns">
             <div class="room-admin-primary">
@@ -2395,7 +2395,7 @@ async function renderRoomSettings(el){
             <div id="admin-role-detail" class="room-admin-detail"></div>
           </div>
       </div>
-      <div id="panel-room-members" class="window room-admin-panel">
+      <div id="panel-room-members" class="window room-settings-panel room-admin-panel">
         <h3 style="margin:0 0 8px 0">${t('members_label') || 'Members'}</h3>
         <div class="members-search-row">
           <input id="admin-member-search" class="amethyst-input" placeholder="${adminSearchPlaceholder}" value="${adminSearchValue}"${adminSearchDisabled} />
@@ -2457,7 +2457,7 @@ async function renderRoomSettings(el){
     </div>
   `;
   el.innerHTML = `
-    <div class="room-settings-layout">
+    <div class="room-settings-layout desktop-settings-layout">
       ${navPanel}
       <div class="room-settings-content">
         ${generalPanel}
@@ -3244,14 +3244,28 @@ async function renderRoomSettings(el){
       });
     }
   }
-  qsa('.room-settings-nav-btn').forEach(btn=>{
+  const roomNavButtons = Array.from(el.querySelectorAll('.room-settings-nav-btn[data-target]'));
+  const roomPanels = Array.from(el.querySelectorAll('.room-settings-panel'));
+  const defaultRoomPanelId = navItems[0]?.id || 'panel-room-general';
+  const setActiveRoomPanel = (targetId)=>{
+    const nextTargetId = targetId || defaultRoomPanelId;
+    roomNavButtons.forEach(btn=>{
+      const isActive = btn.dataset.target === nextTargetId;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+    roomPanels.forEach(panelEl=>{
+      panelEl.hidden = panelEl.id !== nextTargetId;
+    });
+  };
+  roomNavButtons.forEach(btn=>{
     btn.addEventListener('click', ()=>{
       const targetId = btn.dataset.target;
       if(!targetId) return;
-      const targetEl = document.getElementById(targetId);
-      if(targetEl){ targetEl.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      setActiveRoomPanel(targetId);
     });
   });
+  setActiveRoomPanel(defaultRoomPanelId);
 }
 
 async function renderDMSettings(el){
@@ -3362,7 +3376,7 @@ async function renderDMSettings(el){
     </div>
   ` : '';
   el.innerHTML = `
-    <div class="room-settings-layout">
+    <div class="room-settings-layout desktop-settings-layout">
       ${navPanel}
       <div class="room-settings-content">
         ${notificationPanel}
@@ -3375,13 +3389,28 @@ async function renderDMSettings(el){
   initializeToggleButtons(el);
   const backBtn = qs('#dm-settings-back');
   backBtn?.addEventListener('click', ()=>{ location.hash = '#messages'; renderRoute(); });
-  qsa('.room-settings-nav-btn').forEach(btn=>{
+  const dmNavButtons = Array.from(el.querySelectorAll('.room-settings-nav-btn[data-target]'));
+  const dmPanels = Array.from(el.querySelectorAll('.room-settings-panel'));
+  const defaultDmPanelId = navItems[0]?.id || 'panel-dm-theme';
+  const setActiveDmPanel = (targetId)=>{
+    const nextTargetId = targetId || defaultDmPanelId;
+    dmNavButtons.forEach(btn=>{
+      const isActive = btn.dataset.target === nextTargetId;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+    dmPanels.forEach(panelEl=>{
+      panelEl.hidden = panelEl.id !== nextTargetId;
+    });
+  };
+  dmNavButtons.forEach(btn=>{
     btn.addEventListener('click', ()=>{
       const targetId = btn.dataset.target;
       if(!targetId) return;
-      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setActiveDmPanel(targetId);
     });
   });
+  setActiveDmPanel(defaultDmPanelId);
   qs('#dm-play-sample')?.addEventListener('click', async ()=>{
     try{
       try{ await playNotificationSound().catch(()=>{}); }catch(e){}

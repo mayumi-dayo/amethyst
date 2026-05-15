@@ -27,6 +27,11 @@
 
 *{box-sizing:border-box;font-family:var(--app-font-family)}
 body{background:var(--bg);margin:0;padding:10px;color:var(--text)}
+*{scrollbar-color:var(--border) transparent;scrollbar-width:thin}
+*::-webkit-scrollbar{width:12px;height:12px;background:transparent}
+*::-webkit-scrollbar-track{background:transparent;border-radius:0}
+*::-webkit-scrollbar-thumb{background:rgba(0,0,0,0.45);border:2px solid transparent;background-clip:padding-box;border-radius:0}
+*::-webkit-scrollbar-corner{background:transparent;border-radius:0}
 #topbar{display:flex;justify-content:space-between;background:var(--panel);border:3px solid var(--border);padding:6px;color:var(--text)}
 .top-user-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .top-user-center .user-line{display:flex;align-items:center;gap:8px;font-weight:600}
@@ -115,6 +120,10 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .room-settings-nav-list{margin-top:12px;display:flex;flex-direction:column;gap:8px}
 .room-settings-nav-btn{width:100%;text-align:left}
 .room-settings-content{flex:1;display:flex;flex-direction:column;gap:16px;min-width:280px;max-height:calc(100vh - 125px);overflow:auto;padding-right:8px}
+.room-settings-panel[hidden]{display:none !important}
+.desktop-settings-layout{flex-wrap:nowrap;align-items:flex-start}
+.desktop-settings-layout .room-settings-nav{position:static;top:auto;flex:0 0 220px}
+.desktop-settings-layout .room-settings-content{align-self:stretch;min-height:0}
 .room-admin-panel{display:flex;flex-direction:column}
 .room-channel-list,
 .room-role-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:300px;overflow:auto}
@@ -366,12 +375,13 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .group-chat-create-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px;border-bottom:1px solid var(--border)}
 .group-chat-create-header h3{margin:0}
 .group-chat-create-list{display:flex;flex-direction:column;gap:8px;padding:16px;max-height:60vh;overflow:auto}
-.group-chat-friend-card{display:grid;grid-template-columns:48px minmax(0,1fr) auto;align-items:center;gap:12px;border:1px solid var(--border);background:var(--surface2);padding:10px;cursor:pointer}
+.group-chat-friend-card{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:12px;width:100%;border:1px solid var(--border);background:var(--surface2);padding:10px;cursor:pointer;text-align:left;color:var(--text);font:inherit}
 .group-chat-friend-card:hover{background:var(--surface)}
+.group-chat-friend-card:focus-visible{outline:2px solid var(--link);outline-offset:2px}
+.group-chat-friend-card.is-selected{border-color:var(--link);box-shadow:0 0 0 1px var(--link)}
 .group-chat-friend-card .avatar{width:48px;height:48px;object-fit:cover}
 .group-chat-friend-card .friend-meta{display:flex;flex-direction:column;min-width:0}
 .group-chat-friend-uuid{display:block;font-size:12px;line-height:1.3;word-break:break-all}
-.group-chat-friend-checkbox{width:18px;height:18px;margin:0}
 .group-chat-create-empty{padding:16px;border:1px dashed var(--border);background:var(--surface2);color:var(--muted);font-size:13px}
 .create-room-modal{width:min(92vw,520px);max-width:520px;padding:16px;display:flex;flex-direction:column;gap:12px}
 .create-room-modal h3{margin:0}

@@ -126,14 +126,13 @@ async function buildNewGroupChatName(memberIds){
 
 function buildFriendNameCard(friendId){
 	return `
-		<label class="group-chat-friend-card" data-uuid="${friendId}" data-mini-profile-click-disabled="1">
+		<button type="button" class="group-chat-friend-card" data-uuid="${friendId}" data-mini-profile-click-disabled="1" aria-pressed="false">
 			<img class="avatar" src="/import/defaultProfile.jpg" alt="" />
 			<div class="friend-meta">
 				<span class="friend-name">${friendId}</span>
 				<span class="group-chat-friend-uuid muted">${friendId}</span>
 			</div>
-			<input type="checkbox" class="group-chat-friend-checkbox" value="${friendId}" />
-		</label>
+		</button>
 	`;
 }
 
@@ -185,6 +184,12 @@ export async function openGroupChatCreateModal(options={}){
 
 	const selectedIds = new Set();
 	const syncCreateState = ()=>{
+		list.querySelectorAll('.group-chat-friend-card[data-uuid]').forEach(cardEl=>{
+			const friendId = cardEl.dataset.uuid || '';
+			const isSelected = selectedIds.has(friendId);
+			cardEl.classList.toggle('is-selected', isSelected);
+			cardEl.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+		});
 		createBtn.disabled = selectedIds.size < minSelection;
 	};
 	const close = ()=>{ if(activeGroupChatModal === backdrop) closeGroupChatCreateModal(); };
@@ -197,11 +202,13 @@ export async function openGroupChatCreateModal(options={}){
 	backdrop._escHandler = escHandler;
 	document.addEventListener('keydown', escHandler);
 	backdrop.addEventListener('click', (ev)=>{ if(ev.target === backdrop) close(); });
-	list.addEventListener('change', (ev)=>{
-		const input = ev.target.closest('.group-chat-friend-checkbox');
-		if(!input) return;
-		if(input.checked) selectedIds.add(input.value);
-		else selectedIds.delete(input.value);
+	list.addEventListener('click', (ev)=>{
+		const cardEl = ev.target.closest('.group-chat-friend-card[data-uuid]');
+		if(!cardEl) return;
+		const friendId = cardEl.dataset.uuid || '';
+		if(!friendId) return;
+		if(selectedIds.has(friendId)) selectedIds.delete(friendId);
+		else selectedIds.add(friendId);
 		syncCreateState();
 	});
 	list.querySelectorAll('.group-chat-friend-card[data-uuid]').forEach(async cardEl=>{
@@ -254,5 +261,6 @@ export async function openGroupChatCreateModal(options={}){
 			alert(e?.error || e?.message || 'failed');
 		}
 	});
-	setTimeout(()=>{ try{ list.querySelector('.group-chat-friend-checkbox')?.focus(); }catch(e){} }, 0);
+	syncCreateState();
+	setTimeout(()=>{ try{ list.querySelector('.group-chat-friend-card[data-uuid]')?.focus(); }catch(e){} }, 0);
 }
