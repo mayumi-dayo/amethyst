@@ -8,7 +8,7 @@ function registerRoomSettingsRoutes(app, deps){
 		isGroupChatRoomForUser,
 		sanitizeIncomingChannels,
 		pruneUnreadState,
-		normalizeRoomNotificationChannel,
+		normalizeRoomAlertChannel,
 		sanitizeRoleColor,
 		createMembershipSystemMessage,
 		syncRoomAdminState,
@@ -44,7 +44,7 @@ function registerRoomSettingsRoutes(app, deps){
 		syncRoomAdminState(room, adminRoleName);
 		if(!room.roleColors || typeof room.roleColors !== 'object') room.roleColors = {};
 		if(!room.roleAssignments || typeof room.roleAssignments !== 'object') room.roleAssignments = {};
-		const { name, channels, admins, icon, members, banner, roles, roleAssignments, roleColors, notificationChannel } = req.body;
+		const { name, channels, admins, icon, members, banner, roles, roleAssignments, roleColors, roomAlertChannel } = req.body;
 		if(name!==undefined) room.name = name;
 		if(channels!==undefined) room.channels = sanitizeIncomingChannels(channels, room.channels);
 		if(admins!==undefined){
@@ -56,8 +56,8 @@ function registerRoomSettingsRoutes(app, deps){
 		}
 		if(icon!==undefined) room.icon = icon;
 		if(Object.prototype.hasOwnProperty.call(req.body, 'background')) room.background = req.body.background || null;
-		if(Object.prototype.hasOwnProperty.call(req.body, 'notificationChannel')){
-			room.notificationChannel = normalizeRoomNotificationChannel(room, notificationChannel, req.userId);
+		if(Object.prototype.hasOwnProperty.call(req.body, 'roomAlertChannel')){
+			room.roomAlertChannel = normalizeRoomAlertChannel(room, roomAlertChannel, req.userId);
 		}
 		if(banner!==undefined) room.banner = banner;
 		if(members!==undefined && Array.isArray(members)) room.members = members;
@@ -121,11 +121,11 @@ function registerRoomSettingsRoutes(app, deps){
 			});
 		}
 		if(Array.isArray(channels)){
-			room.notificationChannel = normalizeRoomNotificationChannel(room, room.notificationChannel, req.userId);
+			room.roomAlertChannel = normalizeRoomAlertChannel(room, room.roomAlertChannel, req.userId);
 			const prefs = Array.isArray(db.roomPrefs) ? db.roomPrefs : [];
 			prefs.forEach(pref=>{
 				if(!pref || pref.roomId !== room.id) return;
-				pref.notificationChannel = normalizeRoomNotificationChannel(room, pref.notificationChannel, pref.userId);
+				pref.roomAlertChannel = normalizeRoomAlertChannel(room, pref.roomAlertChannel, pref.userId);
 			});
 		}
 		const currentMembers = Array.isArray(room.members) ? room.members.map(memberId => String(memberId || '').trim()).filter(Boolean) : [];

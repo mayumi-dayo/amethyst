@@ -339,18 +339,18 @@ function roomSettingsKey(roomId){
 export function getRoomSettings(roomId){
   const { isDMRoomId } = getDesktopShared();
   const disableDefault = isDMRoomId(roomId);
-  if(!roomId) return { notifySound: true, notifyBrowser: true, notificationChannel: '', customBackground: '', disableBackgrounds: disableDefault };
+  if(!roomId) return { notifySound: true, notifyBrowser: true, roomAlertChannel: '', customBackground: '', disableBackgrounds: disableDefault };
   try{
     const v = localStorage.getItem(roomSettingsKey(roomId));
-    if(!v) return { notifySound: true, notifyBrowser: true, notificationChannel: '', customBackground: '', disableBackgrounds: disableDefault };
+    if(!v) return { notifySound: true, notifyBrowser: true, roomAlertChannel: '', customBackground: '', disableBackgrounds: disableDefault };
     const parsed = JSON.parse(v);
     if(typeof parsed.notifySound === 'undefined') parsed.notifySound = true;
     if(typeof parsed.notifyBrowser === 'undefined') parsed.notifyBrowser = true;
-    if(typeof parsed.notificationChannel === 'undefined') parsed.notificationChannel = '';
+    if(typeof parsed.roomAlertChannel === 'undefined') parsed.roomAlertChannel = '';
     if(typeof parsed.customBackground === 'undefined') parsed.customBackground = '';
     if(typeof parsed.disableBackgrounds === 'undefined') parsed.disableBackgrounds = disableDefault;
     return parsed;
-  }catch(e){ return { notifySound: true, notifyBrowser: true, notificationChannel: '', customBackground: '', disableBackgrounds: disableDefault }; }
+  }catch(e){ return { notifySound: true, notifyBrowser: true, roomAlertChannel: '', customBackground: '', disableBackgrounds: disableDefault }; }
 }
 
 export async function fetchRoomSettingsFromServer(roomId){

@@ -31,15 +31,15 @@ const {
   clearUnreadForConversation,
   createMembershipSystemMessage,
   createMessageRecord,
-  getDefaultNotificationChannelForRoom,
+  getDefaultRoomAlertChannelForRoom,
   getNotifiableRoomChannels,
-  getRoomSystemNotificationChannel,
+  getRoomSystemAlertChannel,
   incrementUnreadCount,
   incrementTopbarUnread,
   isDmRoomId,
   isGroupChatRoomForUser,
   normalizeRoomChannels,
-  normalizeRoomNotificationChannel,
+  normalizeRoomAlertChannel,
   normalizeRoomOrderInput,
   registerRoomRoutes,
   removeRoomArtifacts,
@@ -460,7 +460,7 @@ registerUserSettingsRoutes(app, {
   sortRoomsByOrder,
   normalizeRoomOrderInput,
   isDmRoomId,
-  normalizeRoomNotificationChannel
+  normalizeRoomAlertChannel
 });
 
 registerRoomSettingsRoutes(app, {
@@ -472,7 +472,7 @@ registerRoomSettingsRoutes(app, {
   isGroupChatRoomForUser,
   sanitizeIncomingChannels,
   pruneUnreadState,
-  normalizeRoomNotificationChannel,
+  normalizeRoomAlertChannel,
   sanitizeRoleColor,
   createMembershipSystemMessage,
   syncRoomAdminState,

@@ -1,0 +1,17 @@
+server
+    assets 
+    uploads
+    server.js
+    voice-server.js
+    package.json
+    db.json
+frontend
+    index.html
+    lib.js
+    css
+        styles.mobile.css
+        styles.desktop.css
+    desktop
+        core.desktop.js
+    mobile
+        core.mobile.js

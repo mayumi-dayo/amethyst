@@ -2727,14 +2727,14 @@ async function renderRoomSettings(el){
   const adminSearchValue = escapeHtmlAttr(state.adminMembersSearchQuery || '');
   const adminSearchDisabled = members.length ? '' : ' disabled';
   try{ await fetchRoomSettingsFromServer(roomId); }catch(e){}
-  const settings = getRoomSettings(roomId) || { notifySound: true, notifyBrowser: true, notificationChannel: '' };
+  const settings = getRoomSettings(roomId) || { notifySound: true, notifyBrowser: true, roomAlertChannel: '' };
   const roomSettingsHeader = `${t('room_settings')} — ${roomName}`;
-  const notificationChannelOptions = channelRecords
+  const roomAlertChannelOptions = channelRecords
     .filter(record => record && record.type !== 'voice')
     .map(record => `<option value="${escapeHtmlAttr(record.id)}">${escapeHtml(record.name)}</option>`)
     .join('');
-  const defaultNotificationChannel = (channelRecords.find(record => record && record.type !== 'voice') || channelRecords[0] || {}).id || '';
-  const selectedNotificationChannel = roomObj?.notificationChannel || settings.notificationChannel || defaultNotificationChannel;
+  const defaultRoomAlertChannel = (channelRecords.find(record => record && record.type !== 'voice') || channelRecords[0] || {}).id || '';
+  const selectedRoomAlertChannel = roomObj?.roomAlertChannel || settings.roomAlertChannel || defaultRoomAlertChannel;
   const adminPanels = !isAdmin ? '' : `
       <div id="panel-room-admin" class="window room-admin-panel">
         <h3 style="margin:0 0 8px 0">${t('room_admin')}</h3>
@@ -2776,9 +2776,9 @@ async function renderRoomSettings(el){
         <div id="panel-room-channels" class="window room-admin-panel room-admin-split">
         <h3 style="margin:0 0 8px 0">${t('channels_label') || 'Channels'}</h3>
           <div style="margin:0 0 12px 0;display:flex;align-items:center;gap:8px">
-            <label for="room-notification-channel" style="min-width:140px">${escapeHtml(t('notification_channel') || 'Notification channel')}</label>
-            <select id="room-notification-channel" class="amethyst-input" style="flex:1">${notificationChannelOptions}</select>
-            <button id="save-room-notification-channel" class="btn btn-save">${escapeHtml(t('save') || 'Save')}</button>
+            <label for="room-alert-channel" style="min-width:140px">${escapeHtml(t('notification_channel') || 'Room alert channel')}</label>
+            <select id="room-alert-channel" class="amethyst-input" style="flex:1">${roomAlertChannelOptions}</select>
+            <button id="save-room-alert-channel" class="btn btn-save">${escapeHtml(t('save') || 'Save')}</button>
           </div>
           <div class="room-admin-split-columns">
             <div class="room-admin-primary">
@@ -2992,7 +2992,7 @@ async function renderRoomSettings(el){
           const normalized = updateSingleRoomChannelCache(updatedRoom);
           updateSingleRoomRoleCache(updatedRoom);
           const notifiableChannels = normalized.filter(ch=> ch && ch.type !== 'voice');
-          const fallbackNotificationChannel = (notifiableChannels[0] || normalized[0] || {}).id || '';
+          const fallbackRoomAlertChannel = (notifiableChannels[0] || normalized[0] || {}).id || '';
           roleColors = (updatedRoom.roleColors && typeof updatedRoom.roleColors === 'object') ? Object.assign({}, updatedRoom.roleColors) : {};
           Object.keys(roleColors).forEach(roleName=>{ if(!(Array.isArray(updatedRoom.roles) && updatedRoom.roles.includes(roleName))) delete roleColors[roleName]; });
           if(selectChannelId !== null && selectChannelId !== undefined){
@@ -3027,12 +3027,12 @@ async function renderRoomSettings(el){
               state.activeChannel = null;
             }
           }
-          const currentNotificationChannel = settings.notificationChannel || '';
-          const resolvedNotificationChannel = currentNotificationChannel ? resolveChannelId(roomId, currentNotificationChannel) : '';
-          const nextNotificationChannel = resolvedNotificationChannel || fallbackNotificationChannel;
-          if(nextNotificationChannel !== currentNotificationChannel){
-            settings.notificationChannel = nextNotificationChannel;
-            setRoomSettings(roomId, { notificationChannel: nextNotificationChannel });
+          const currentRoomAlertChannel = settings.roomAlertChannel || '';
+          const resolvedRoomAlertChannel = currentRoomAlertChannel ? resolveChannelId(roomId, currentRoomAlertChannel) : '';
+          const nextRoomAlertChannel = resolvedRoomAlertChannel || fallbackRoomAlertChannel;
+          if(nextRoomAlertChannel !== currentRoomAlertChannel){
+            settings.roomAlertChannel = nextRoomAlertChannel;
+            setRoomSettings(roomId, { roomAlertChannel: nextRoomAlertChannel });
           }
         }
         if(successMessage) alert(successMessage);
@@ -3151,16 +3151,16 @@ async function renderRoomSettings(el){
     const channelAddVoiceBtn = qs('#admin-channel-add-voice');
     const channelListEl = qs('#admin-channel-list');
     const channelDetailEl = qs('#admin-channel-detail');
-    const roomNotificationChannelSelect = qs('#room-notification-channel');
-    const saveRoomNotificationChannelBtn = qs('#save-room-notification-channel');
+    const roomAlertChannelSelect = qs('#room-alert-channel');
+    const saveRoomAlertChannelBtn = qs('#save-room-alert-channel');
     let channelOrderSaving = false;
     let currentSelectedChannel = selectedChannelId || '';
-    if(roomNotificationChannelSelect && selectedNotificationChannel) roomNotificationChannelSelect.value = selectedNotificationChannel;
-    saveRoomNotificationChannelBtn?.addEventListener('click', async ()=>{
-      const notificationChannel = roomNotificationChannelSelect?.value || defaultNotificationChannel;
-      await applyRoomUpdate({ notificationChannel });
-      setRoomSettings(roomId, { notificationChannel });
-      settings.notificationChannel = notificationChannel;
+    if(roomAlertChannelSelect && selectedRoomAlertChannel) roomAlertChannelSelect.value = selectedRoomAlertChannel;
+    saveRoomAlertChannelBtn?.addEventListener('click', async ()=>{
+      const roomAlertChannel = roomAlertChannelSelect?.value || defaultRoomAlertChannel;
+      await applyRoomUpdate({ roomAlertChannel });
+      setRoomSettings(roomId, { roomAlertChannel });
+      settings.roomAlertChannel = roomAlertChannel;
     });
     const updateChannelSelectionClasses = (active)=>{
       if(!channelListEl) return;

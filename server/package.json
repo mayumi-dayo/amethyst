@@ -7,6 +7,7 @@
     "start": "node server.js",
     "voice": "node voice-server.js",
     "import-db-json": "node scripts/import-db-json-to-postgres.js",
+    "room-alert-channel": "node scripts/RoomAlertChannel.js",
     "upgrade-db": "node upgrade-db.js",
     "upgrade-db.js": "node upgrade-db.js"
   },

@@ -428,8 +428,6 @@ function isRoomNotificationSoundEnabled(notification){
 	try{
 		const settings = getRoomSettings(roomId);
 		if(settings && settings.notifySound === false) return false;
-		const desiredChannel = settings && typeof settings.notificationChannel === 'string' ? settings.notificationChannel.trim() : '';
-		if(desiredChannel && desiredChannel !== getNotificationChannel(notification)) return false;
 	}catch(e){}
 	return true;
 }
@@ -441,8 +439,6 @@ function isRoomBrowserNotificationEnabled(notification){
 	try{
 		const settings = getRoomSettings(roomId);
 		if(settings && settings.notifyBrowser === false) return false;
-		const desiredChannel = settings && typeof settings.notificationChannel === 'string' ? settings.notificationChannel.trim() : '';
-		if(desiredChannel && desiredChannel !== getNotificationChannel(notification)) return false;
 	}catch(e){}
 	return true;
 }

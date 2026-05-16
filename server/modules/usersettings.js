@@ -52,7 +52,7 @@ function registerUserSettingsRoutes(app, deps){
 		sortRoomsByOrder,
 		normalizeRoomOrderInput,
 		isDmRoomId,
-		normalizeRoomNotificationChannel
+		normalizeRoomAlertChannel
 	} = deps;
 
 	app.post('/api/rooms/order', authMiddleware, (req,res)=>{
@@ -131,7 +131,7 @@ function registerUserSettingsRoutes(app, deps){
 				notifyBrowser: pref ? (pref.notifyBrowser !== false) : true,
 				customBackground: pref ? (pref.customBackground || '') : '',
 				disableBackgrounds: storedDisable !== null ? storedDisable : isDmRoomId(roomId, req.userId),
-				notificationChannel: normalizeRoomNotificationChannel(room || roomId, pref ? pref.notificationChannel : '', req.userId)
+				roomAlertChannel: normalizeRoomAlertChannel(room || roomId, pref ? pref.roomAlertChannel : '', req.userId)
 			};
 			return res.json({ settings: out });
 		}catch(err){ return res.status(500).json({ error: 'failed' }); }
@@ -139,7 +139,7 @@ function registerUserSettingsRoutes(app, deps){
 
 	app.post('/api/room-settings/:id', authMiddleware, (req,res)=>{
 		try{
-			const { notifySound, notifyBrowser, customBackground, disableBackgrounds, notificationChannel } = req.body || {};
+			const { notifySound, notifyBrowser, customBackground, disableBackgrounds, roomAlertChannel } = req.body || {};
 			const db = readDB();
 			db.roomPrefs = db.roomPrefs || [];
 			const roomId = req.params.id;
@@ -154,7 +154,7 @@ function registerUserSettingsRoutes(app, deps){
 					notifyBrowser: boolWithDefault(notifyBrowser, true),
 					customBackground: typeof customBackground === 'string' ? customBackground : '',
 					disableBackgrounds: typeof disableBackgrounds === 'undefined' ? false : !!disableBackgrounds,
-					notificationChannel: normalizeRoomNotificationChannel(room || roomId, notificationChannel, req.userId),
+					roomAlertChannel: normalizeRoomAlertChannel(room || roomId, roomAlertChannel, req.userId),
 					_notifyExplicit: (typeof notifySound !== 'undefined') || (typeof notifyBrowser !== 'undefined')
 				};
 				db.roomPrefs.push(pref);
@@ -169,7 +169,7 @@ function registerUserSettingsRoutes(app, deps){
 				}
 				if(Object.prototype.hasOwnProperty.call(req.body, 'customBackground')) pref.customBackground = typeof customBackground === 'string' ? customBackground : (customBackground ? String(customBackground) : '');
 				if(Object.prototype.hasOwnProperty.call(req.body, 'disableBackgrounds')) pref.disableBackgrounds = !!disableBackgrounds;
-				if(Object.prototype.hasOwnProperty.call(req.body, 'notificationChannel')) pref.notificationChannel = normalizeRoomNotificationChannel(room || roomId, notificationChannel, req.userId);
+				if(Object.prototype.hasOwnProperty.call(req.body, 'roomAlertChannel')) pref.roomAlertChannel = normalizeRoomAlertChannel(room || roomId, roomAlertChannel, req.userId);
 			}
 			writeDB(db);
 			return res.json({ ok:true, settings: {
@@ -177,7 +177,7 @@ function registerUserSettingsRoutes(app, deps){
 				notifyBrowser: pref.notifyBrowser!==false,
 				customBackground: pref.customBackground || '',
 				disableBackgrounds: !!pref.disableBackgrounds,
-				notificationChannel: pref.notificationChannel || normalizeRoomNotificationChannel(room || roomId, '', req.userId)
+				roomAlertChannel: pref.roomAlertChannel || normalizeRoomAlertChannel(room || roomId, '', req.userId)
 			}});
 		}catch(err){ return res.status(500).json({ error: 'failed' }); }
 	});

@@ -250,7 +250,7 @@ function getNotifiableRoomChannels(room){
 	return textChannels.length ? textChannels : channels;
 }
 
-function getDefaultNotificationChannelForRoom(roomOrRoomId, userId=null){
+function getDefaultRoomAlertChannelForRoom(roomOrRoomId, userId=null){
 	if(typeof roomOrRoomId === 'string'){
 		return (userId && isDmRoomId(roomOrRoomId, userId)) ? 'dm' : '';
 	}
@@ -258,7 +258,7 @@ function getDefaultNotificationChannelForRoom(roomOrRoomId, userId=null){
 	return channels[0]?.channel || '';
 }
 
-function normalizeRoomNotificationChannel(roomOrRoomId, requestedChannel, userId=null){
+function normalizeRoomAlertChannel(roomOrRoomId, requestedChannel, userId=null){
 	if(roomOrRoomId && typeof roomOrRoomId === 'object'){
 		const channels = getNotifiableRoomChannels(roomOrRoomId);
 		const candidate = typeof requestedChannel === 'string' ? requestedChannel.trim() : '';
@@ -267,15 +267,15 @@ function normalizeRoomNotificationChannel(roomOrRoomId, requestedChannel, userId
 			if(match) return match.channel;
 		}
 	}
-	return getDefaultNotificationChannelForRoom(roomOrRoomId, userId);
+	return getDefaultRoomAlertChannelForRoom(roomOrRoomId, userId);
 }
 
-function getRoomSystemNotificationChannel(roomOrRoomId, userId=null){
+function getRoomSystemAlertChannel(roomOrRoomId, userId=null){
 	if(roomOrRoomId && typeof roomOrRoomId === 'object'){
-		const configured = normalizeRoomNotificationChannel(roomOrRoomId, roomOrRoomId.notificationChannel, userId);
+		const configured = normalizeRoomAlertChannel(roomOrRoomId, roomOrRoomId.roomAlertChannel, userId);
 		if(configured) return configured;
 	}
-	return getDefaultNotificationChannelForRoom(roomOrRoomId, userId);
+	return getDefaultRoomAlertChannelForRoom(roomOrRoomId, userId);
 }
 
 function createMessageRecord({ roomId, channel, text, attachments, replyTo, author }){
@@ -300,7 +300,7 @@ function createMessageRecord({ roomId, channel, text, attachments, replyTo, auth
 
 function createMembershipSystemMessage(db, room, memberId, systemType){
 	if(!db || !room || !memberId || !systemType) return null;
-	const channel = getRoomSystemNotificationChannel(room, memberId) || 'dm';
+	const channel = getRoomSystemAlertChannel(room, memberId) || 'dm';
 	if(!channel) return null;
 	const message = createMessageRecord({
 		roomId: room.id,
@@ -634,15 +634,15 @@ module.exports = {
 	clearUnreadForConversation,
 	createMembershipSystemMessage,
 	createMessageRecord,
-	getDefaultNotificationChannelForRoom,
+	getDefaultRoomAlertChannelForRoom,
 	getNotifiableRoomChannels,
-	getRoomSystemNotificationChannel,
+	getRoomSystemAlertChannel,
 	incrementUnreadCount,
 	incrementTopbarUnread,
 	isDmRoomId,
 	isGroupChatRoomForUser,
 	normalizeRoomChannels,
-	normalizeRoomNotificationChannel,
+	normalizeRoomAlertChannel,
 	normalizeRoomOrderInput,
 	registerRoomRoutes,
 	removeRoomArtifacts,
