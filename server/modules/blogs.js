@@ -56,9 +56,39 @@ function registerBlogRoutes(app, deps){
 		authMiddleware,
 		readDB,
 		writeDB,
+		clearTopbarUnread,
 		emitBlogPostNotifications,
-		emitBlogCommentNotification
+		emitBlogCommentNotification,
+		emitUnreadSummaryToUsers,
+		incrementTopbarUnread
 	} = deps;
+
+	function markBlogsUnreadForUsers(db, userIds){
+		const changedUsers = Array.from(new Set((Array.isArray(userIds) ? userIds : [])
+			.map(userId=> String(userId || '').trim())
+			.filter(Boolean)));
+		changedUsers.forEach(userId=>{
+			incrementTopbarUnread(db, userId, 'blogs');
+		});
+		return changedUsers;
+	}
+
+	function getBlogPostRecipients(db, authorId){
+		const author = db.users.find(entry=>entry.uuid === authorId);
+		if(!author) return [];
+		const friends = Array.isArray(author.friends) ? author.friends : [];
+		return friends.filter(friendId=>{
+			if(!friendId || friendId === authorId) return false;
+			const friend = db.users.find(entry=>entry.uuid === friendId);
+			return !!(friend && friend.notifyBlogs !== false);
+		});
+	}
+
+	function getBlogCommentRecipients(db, blog, commentAuthorId){
+		if(!blog || !blog.author || blog.author === commentAuthorId) return [];
+		const target = db.users.find(entry=>entry.uuid === blog.author);
+		return target && target.notifyBlogs !== false ? [blog.author] : [];
+	}
 
 	app.post('/api/blogs', authMiddleware, (req,res)=>{
 		const { title, markdown, attachments = [] } = req.body || {};
@@ -66,7 +96,9 @@ function registerBlogRoutes(app, deps){
 		db.blogComments = db.blogComments || [];
 		const blog = { id: uuidv4(), author: req.userId, title, markdown, attachments, ts: Date.now(), hearts: [], commentsCount: 0, editedTs: null };
 		db.blogs.push(blog);
+		const changedUsers = markBlogsUnreadForUsers(db, getBlogPostRecipients(db, req.userId));
 		writeDB(db);
+		emitUnreadSummaryToUsers(changedUsers, db);
 		emitBlogPostNotifications(db, blog);
 		res.json({ blog: serializeBlogForClient(db, blog) });
 	});
@@ -97,6 +129,14 @@ function registerBlogRoutes(app, deps){
 			.map(blog=>serializeBlogForClient(db, blog));
 		writeDB(db);
 		res.json({ blogs });
+	});
+
+	app.post('/api/blogs/unread/clear', authMiddleware, (req,res)=>{
+		const db = readDB();
+		const cleared = clearTopbarUnread(db, req.userId, 'blogs');
+		if(cleared) writeDB(db);
+		emitUnreadSummaryToUsers([req.userId], db);
+		res.json({ ok: true, cleared });
 	});
 
 	app.post('/api/blogs/:blogId/heart', authMiddleware, (req,res)=>{
@@ -157,7 +197,9 @@ function registerBlogRoutes(app, deps){
 		const comment = { id: uuidv4(), blogId: blog.id, author: req.userId, text, attachments, replyTo, ts: Date.now() };
 		db.blogComments.push(comment);
 		blog.commentsCount = Number(blog.commentsCount || 0) + 1;
+		const changedUsers = markBlogsUnreadForUsers(db, getBlogCommentRecipients(db, blog, req.userId));
 		writeDB(db);
+		emitUnreadSummaryToUsers(changedUsers, db);
 		emitBlogCommentNotification(db, blog, comment);
 		res.json({ comment, commentsCount: blog.commentsCount });
 	});

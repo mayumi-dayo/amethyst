@@ -327,9 +327,31 @@ function ensureUnreadStore(db){
 
 function ensureUserUnreadEntry(db, userId){
 	const store = ensureUnreadStore(db);
-	if(!store[userId]) store[userId] = { rooms: {} };
+	if(!store[userId]) store[userId] = { rooms: {}, topbar: {} };
 	if(!store[userId].rooms || typeof store[userId].rooms !== 'object') store[userId].rooms = {};
+	if(!store[userId].topbar || typeof store[userId].topbar !== 'object') store[userId].topbar = {};
 	return store[userId];
+}
+
+function incrementTopbarUnread(db, userId, key){
+	if(!userId || !key) return false;
+	const normalizedKey = String(key).trim();
+	if(!normalizedKey) return false;
+	const userEntry = ensureUserUnreadEntry(db, userId);
+	userEntry.topbar[normalizedKey] = (Number(userEntry.topbar[normalizedKey]) || 0) + 1;
+	return true;
+}
+
+function clearTopbarUnread(db, userId, key){
+	if(!userId || !key) return false;
+	const normalizedKey = String(key).trim();
+	if(!normalizedKey) return false;
+	const store = ensureUnreadStore(db);
+	const userEntry = store[userId];
+	if(!userEntry || !userEntry.topbar || typeof userEntry.topbar !== 'object') return false;
+	if(!userEntry.topbar[normalizedKey]) return false;
+	delete userEntry.topbar[normalizedKey];
+	return true;
 }
 
 function ensureRoomUnreadEntry(db, userId, roomId){
@@ -378,6 +400,17 @@ function pruneUnreadState(db, options={}){
 	let changed = false;
 	Object.entries(store).forEach(([userId, userEntry])=>{
 		if(targetUserIds && !targetUserIds.has(userId)) return;
+		if(!userEntry || typeof userEntry !== 'object') return;
+		if(!userEntry.topbar || typeof userEntry.topbar !== 'object') userEntry.topbar = {};
+		Object.keys(userEntry.topbar).forEach(topbarKey=>{
+			const count = Number(userEntry.topbar[topbarKey]) || 0;
+			if(count > 0){
+				userEntry.topbar[topbarKey] = count;
+				return;
+			}
+			delete userEntry.topbar[topbarKey];
+			changed = true;
+		});
 		if(!userEntry || !userEntry.rooms || typeof userEntry.rooms !== 'object') return;
 		Object.keys(userEntry.rooms).forEach(roomId=>{
 			if(targetRoomIds && !targetRoomIds.has(roomId)) return;
@@ -422,7 +455,7 @@ function pruneUnreadState(db, options={}){
 				changed = true;
 			}
 		});
-		if(userEntry.rooms && typeof userEntry.rooms === 'object' && Object.keys(userEntry.rooms).length === 0){
+		if(userEntry.rooms && typeof userEntry.rooms === 'object' && Object.keys(userEntry.rooms).length === 0 && Object.keys(userEntry.topbar || {}).length === 0){
 			delete store[userId];
 			changed = true;
 		}
@@ -468,8 +501,9 @@ function buildUnreadSummaryPayload(db, userId){
 	pruneUnreadState(db, { userIds: [userId] });
 	const store = ensureUnreadStore(db);
 	const userEntry = store[userId];
-	if(!userEntry || !userEntry.rooms) return { rooms: {} };
+	if(!userEntry || !userEntry.rooms) return { rooms: {}, topbar: {} };
 	const out = {};
+	const topbar = {};
 	Object.entries(userEntry.rooms).forEach(([roomId, roomEntry])=>{
 		if(!roomEntry) return;
 		const channels = {};
@@ -487,7 +521,11 @@ function buildUnreadSummaryPayload(db, userId){
 			out[roomId] = { total, channels };
 		}
 	});
-	return { rooms: out };
+	Object.entries(userEntry.topbar || {}).forEach(([key, value])=>{
+		const count = Number(value) || 0;
+		if(count > 0) topbar[key] = count;
+	});
+	return { rooms: out, topbar };
 }
 
 function registerRoomRoutes(app, deps){
@@ -592,6 +630,7 @@ function registerRoomRoutes(app, deps){
 
 module.exports = {
 	buildUnreadSummaryPayload,
+	clearTopbarUnread,
 	clearUnreadForConversation,
 	createMembershipSystemMessage,
 	createMessageRecord,
@@ -599,6 +638,7 @@ module.exports = {
 	getNotifiableRoomChannels,
 	getRoomSystemNotificationChannel,
 	incrementUnreadCount,
+	incrementTopbarUnread,
 	isDmRoomId,
 	isGroupChatRoomForUser,
 	normalizeRoomChannels,

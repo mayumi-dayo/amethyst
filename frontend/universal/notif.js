@@ -10,6 +10,7 @@ const PUSH_PUBLIC_KEY_PATH = '/api/push/public-key';
 const PUSH_SUBSCRIBE_PATH = '/api/push/subscribe';
 const PUSH_UNSUBSCRIBE_PATH = '/api/push/unsubscribe';
 let notificationDaemonSyncPromise = null;
+let blogUnreadClearPromise = null;
 
 function clonePushSubscription(value){
 	if(!value) return null;
@@ -313,6 +314,15 @@ function stripMarkdown(md=''){
 	}catch(e){ return md; }
 }
 
+function getNotificationChannelDisplayName(data, findChannelById, fallbackLabel){
+	const channelRecord = data.roomId && data.channel ? findChannelById?.(data.roomId, data.channel) : null;
+	const channelLabel = String(data.channelName || channelRecord?.name || data.channel || fallbackLabel || 'chat').trim();
+	if(!channelLabel) return fallbackLabel || 'chat';
+	const channelType = String(data.channelType || channelRecord?.type || '').trim().toLowerCase();
+	if(channelType === 'voice') return channelLabel;
+	return channelLabel.startsWith('#') ? channelLabel : `# ${channelLabel}`;
+}
+
 function buildNotificationDisplay(notification){
 	const { t, findChannelById } = getUniversalShared();
 	const type = notification?.type;
@@ -330,10 +340,9 @@ function buildNotificationDisplay(notification){
 		result.icon = data.senderAvatar || result.icon;
 	}else if(type === 'room-message'){
 		const preview = stripMarkdown(data.messageText || '') || (t('notification_room_no_text') || 'Open the room to view.');
-		const channelRecord = data.roomId && data.channel ? findChannelById?.(data.roomId, data.channel) : null;
-		const channelLabel = data.channelName || channelRecord?.name || data.channel || t('notification_room_channel_label') || 'chat';
-		result.title = `${fallbackSender}:${channelLabel},${fallbackRoom}`;
-		result.body = preview;
+		const channelLabel = getNotificationChannelDisplayName(data, findChannelById, t('notification_room_channel_label') || 'chat');
+		result.title = `${fallbackRoom} : ${channelLabel}`;
+		result.body = `${fallbackSender}: ${preview}`;
 		result.icon = data.senderAvatar || result.icon;
 	}else if(type === 'friend-request'){
 		result.title = t('notification_friend_request_title') || 'New friend request';
@@ -499,6 +508,12 @@ function handleServerNotification(notification){
 	const { refreshFriendInviteIndicator } = getUniversalShared();
 	if(!notification || !notification.type) return;
 	if(shouldSuppressNotification(notification)) return;
+	if(notification.type === 'blog-post' || notification.type === 'blog-comment'){
+		const currentRoute = (typeof location !== 'undefined' ? (location.hash || '').replace(/^#/, '') : '') || 'rooms';
+		if(currentRoute !== 'blogs'){
+			try{ markTopbarRouteUnread('blogs', true); }catch(e){}
+		}
+	}
 	try{ maybePlaySoundForNotification(notification); }catch(e){ console.warn('sound notification failed', e); }
 	try{ maybeShowBrowserNotification(notification); }catch(e){ console.warn('browser notification error', e); }
 	if(notification.type === 'friend-request' || notification.type === 'room-invite'){
@@ -530,9 +545,24 @@ function setTopbarButtonHighlight(routeOrButton, highlight){
 		btn.dataset.baseLabel = base;
 	}
 	if(!base) return;
-	const isMobileShell = !!document.body?.classList.contains('mobile-app');
-	const emphasized = isMobileShell ? `[ ${base} ]` : `-- ${base} --`;
-	btn.textContent = highlight ? emphasized : base;
+	if(highlight){
+		const openBracket = document.createElement('span');
+		openBracket.className = 'topbtn-unread-bracket';
+		openBracket.setAttribute('aria-hidden', 'true');
+		openBracket.textContent = '[';
+		const label = document.createElement('span');
+		label.className = 'topbtn-unread-label';
+		label.textContent = base;
+		const closeBracket = document.createElement('span');
+		closeBracket.className = 'topbtn-unread-bracket';
+		closeBracket.setAttribute('aria-hidden', 'true');
+		closeBracket.textContent = ']';
+		btn.replaceChildren(openBracket, document.createTextNode(' '), label, document.createTextNode(' '), closeBracket);
+		btn.setAttribute('aria-label', `[ ${base} ]`);
+	}else{
+		btn.textContent = base;
+		btn.setAttribute('aria-label', base);
+	}
 	btn.classList.toggle('topbtn-highlight', !!highlight);
 }
 
@@ -555,6 +585,7 @@ export function updateRoomsAndMessagesTopbarIndicators(){
 	const { state } = getUniversalShared();
 	let hasRoomUnread = false;
 	let hasDmUnread = false;
+	const topbarUnread = state.topbarUnread && typeof state.topbarUnread === 'object' ? state.topbarUnread : {};
 	Object.entries(state.unread || {}).forEach(([roomId, count])=>{
 		if(!count || count <= 0) return;
 		if(isMessagesUnreadRoom(roomId)) hasDmUnread = true;
@@ -562,6 +593,35 @@ export function updateRoomsAndMessagesTopbarIndicators(){
 	});
 	setTopbarButtonHighlight('rooms', hasRoomUnread);
 	setTopbarButtonHighlight('messages', hasDmUnread);
+	setTopbarButtonHighlight('blogs', !!topbarUnread.blogs);
+}
+
+export function markTopbarRouteUnread(route, unread=true){
+	const { state } = getUniversalShared();
+	if(!route) return;
+	if(!state.topbarUnread || typeof state.topbarUnread !== 'object') state.topbarUnread = {};
+	state.topbarUnread[route] = !!unread;
+	updateRoomsAndMessagesTopbarIndicators();
+}
+
+export function clearTopbarRouteUnread(route){
+	const { state } = getUniversalShared();
+	if(!route || !state.topbarUnread || typeof state.topbarUnread !== 'object') return;
+	if(!state.topbarUnread[route]) return;
+	delete state.topbarUnread[route];
+	updateRoomsAndMessagesTopbarIndicators();
+}
+
+export function clearBlogUnreadState(){
+	const { api } = getUniversalShared();
+	clearTopbarRouteUnread('blogs');
+	if(typeof api !== 'function') return Promise.resolve();
+	if(blogUnreadClearPromise) return blogUnreadClearPromise;
+	blogUnreadClearPromise = Promise.resolve()
+		.then(()=> api('/blogs/unread/clear', 'POST', {}))
+		.catch(err=>{ console.warn('failed to clear blog unread', err); })
+		.finally(()=>{ blogUnreadClearPromise = null; });
+	return blogUnreadClearPromise;
 }
 
 export function clearPendingScroll(roomId){

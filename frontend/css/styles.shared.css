@@ -47,7 +47,9 @@ body{background:var(--bg);margin:0;padding:10px;color:var(--text)}
 .top-user-center.clickable .user-line{cursor:pointer}
 .hidden { display: none !important; }
 .topbtn{border:2px solid var(--border);background:var(--panel);padding:6px 12px;margin-right:6px;cursor:pointer;color:var(--text);font-weight:600;letter-spacing:0.5px;transition:background .15s,filter .15s,color .15s}
-.topbtn.topbtn-highlight{color:var(--link);border-color:var(--link);box-shadow:0 0 8px rgba(0,0,0,0.35);}
+.topbtn.topbtn-highlight{border-color:var(--link);box-shadow:0 0 8px rgba(0,0,0,0.35);}
+.topbtn .topbtn-unread-bracket{color:#c00;font-weight:800}
+.topbtn .topbtn-unread-label{color:inherit}
 .topbtn:hover{filter:brightness(1.12)}
 .topbtn.active{box-shadow:0 0 0 2px var(--link) inset,0 0 4px rgba(0,0,0,0.4);background:var(--surface2);}
 .speed-dial-wrapper{position:relative;display:flex;align-items:center;margin-left:0}

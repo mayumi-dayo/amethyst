@@ -27,6 +27,7 @@ const {
 } = require('./modules/auth');
 const {
   buildUnreadSummaryPayload,
+  clearTopbarUnread,
   clearUnreadForConversation,
   createMembershipSystemMessage,
   createMessageRecord,
@@ -34,6 +35,7 @@ const {
   getNotifiableRoomChannels,
   getRoomSystemNotificationChannel,
   incrementUnreadCount,
+  incrementTopbarUnread,
   isDmRoomId,
   isGroupChatRoomForUser,
   normalizeRoomChannels,
@@ -420,8 +422,11 @@ registerBlogRoutes(app, {
   authMiddleware,
   readDB,
   writeDB,
+  clearTopbarUnread,
   emitBlogPostNotifications,
-  emitBlogCommentNotification
+  emitBlogCommentNotification,
+  emitUnreadSummaryToUsers,
+  incrementTopbarUnread
 });
 
 registerMediaRoutes(app, {

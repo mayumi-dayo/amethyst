@@ -23,6 +23,15 @@ function stripMarkdownForNotification(md=''){
 		return String(md || '').slice(0, 200);
 	}
 }
+/*
+function formatNotificationChannelLabel(data){
+	const rawChannel = String(data.channelName || data.channel || 'chat').trim();
+	if(!rawChannel) return 'chat';
+	const channelType = String(data.channelType || '').trim().toLowerCase();
+	if(channelType === 'voice') return rawChannel;
+	return rawChannel.startsWith('#') ? rawChannel : `# ${rawChannel}`;
+}
+*/
 
 function buildPushNotificationUrl(notification){
 	const type = notification && notification.type;
@@ -51,8 +60,9 @@ function buildPushNotificationPayload(notification){
 		payload.title = fallbackSender;
 		payload.body = stripMarkdownForNotification(data.messageText || '') || 'Open to view the message.';
 	}else if(type === 'room-message'){
-		payload.title = `${fallbackSender} in ${fallbackRoom}`;
-		payload.body = stripMarkdownForNotification(data.messageText || '') || 'Open the room to view.';
+		const preview = stripMarkdownForNotification(data.messageText || '') || 'Open the room to view.';
+		payload.title = `${fallbackRoom} : ${formatNotificationChannelLabel(data)}`;
+		payload.body = `${fallbackSender}: ${preview}`;
 	}else if(type === 'friend-request'){
 		payload.title = 'New friend request';
 		payload.body = `${fallbackSender} wants to be your friend`;

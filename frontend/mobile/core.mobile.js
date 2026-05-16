@@ -84,6 +84,8 @@ import { initMobileGestures } from '/mobile/gestures.js';
 import {
   bindNotificationHandlers,
   browserNotifyEnabled,
+  clearBlogUnreadState,
+  clearTopbarRouteUnread,
   clearPendingScroll,
   disableNotificationDaemonSubscription,
   getNotificationSoundVolume,
@@ -775,7 +777,9 @@ function ensurePagingEntry(roomId, channel){
 function applyUnreadSummary(summary){
   const prevRoomIds = new Set(Object.keys(state.unread || {}));
   const roomsData = summary && typeof summary === 'object' && summary.rooms && typeof summary.rooms === 'object' ? summary.rooms : {};
-  state.unreadSummary = { rooms: roomsData };
+  const topbarData = summary && typeof summary === 'object' && summary.topbar && typeof summary.topbar === 'object' ? summary.topbar : {};
+  state.unreadSummary = { rooms: roomsData, topbar: topbarData };
+  state.topbarUnread = Object.assign({}, topbarData);
   state.unread = {};
   state.unreadChannels = {};
   Object.entries(roomsData).forEach(([roomId, roomEntry])=>{
@@ -1313,8 +1317,24 @@ function setTopbarButtonHighlight(routeOrButton, highlight){
     btn.dataset.baseLabel = base;
   }
   if(!base) return;
-  const emphasized = `[ ${base} ]`;
-  btn.textContent = highlight ? emphasized : base;
+  if(highlight){
+    const openBracket = document.createElement('span');
+    openBracket.className = 'topbtn-unread-bracket';
+    openBracket.setAttribute('aria-hidden', 'true');
+    openBracket.textContent = '[';
+    const label = document.createElement('span');
+    label.className = 'topbtn-unread-label';
+    label.textContent = base;
+    const closeBracket = document.createElement('span');
+    closeBracket.className = 'topbtn-unread-bracket';
+    closeBracket.setAttribute('aria-hidden', 'true');
+    closeBracket.textContent = ']';
+    btn.replaceChildren(openBracket, document.createTextNode(' '), label, document.createTextNode(' '), closeBracket);
+    btn.setAttribute('aria-label', `[ ${base} ]`);
+  }else{
+    btn.textContent = base;
+    btn.setAttribute('aria-label', base);
+  }
   btn.classList.toggle('topbtn-highlight', !!highlight);
 }
 
@@ -2142,6 +2162,7 @@ async function renderRoute(){
     }
     return renderRooms(main);
   }
+  if(route === 'blogs') clearBlogUnreadState();
   updateTopUserCenter();
   if(route === 'room-settings') return renderRoomSettings(main);
   if(route === 'messages') return renderMessages(main);
