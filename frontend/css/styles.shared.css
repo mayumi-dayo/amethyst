@@ -256,14 +256,18 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .message-group .message .msg-text{margin-bottom:0px}
 .message-group .message .message-attach{margin-top:2px}
 .message-unread-highlight{
-	outline:2px solid var(--link);
-	outline-offset:-2px;
+	border-color:var(--link);
+	border-width:3px;
 	box-shadow:0 0 10px rgba(0,0,0,0.25);
 }
 .message-group-unread-highlight{
 	border-width:3px;
 	border-color:var(--link);
 	box-shadow:0 0 12px rgba(0,0,0,0.25);
+}
+.message-group .message.message-unread-highlight{
+	border-width:0;
+	box-shadow:none;
 }
 .message-group .message-continuation .msg-text,
 .message-group .message-continuation .message-attach{margin-left:0}

@@ -556,9 +556,6 @@ function applyUnreadSummary(summary){
       state.unreadChannels[fullKey] = count;
     });
   });
-  if(state.pendingUnreadHighlight && getUnreadCountForConversation(state.pendingUnreadHighlight.roomId, state.pendingUnreadHighlight.channel) <= 0){
-    state.pendingUnreadHighlight = null;
-  }
   prevRoomIds.forEach(roomId=> updateRoomBadge(roomId));
   if(state.activeRoomId) updateChannelBadges(state.activeRoomId);
   updateDmFriendUnreadBadges();

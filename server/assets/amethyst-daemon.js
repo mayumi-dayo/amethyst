@@ -1,4 +1,4 @@
-const SHELL_CACHE_NAME = 'amethyst-shell-v20260513b';
+const SHELL_CACHE_NAME = 'amethyst-shell-v20260516a';
 const IMAGE_CACHE_NAME = 'amethyst-images-v20260513a';
 const APP_SHELL = [
   '/',
