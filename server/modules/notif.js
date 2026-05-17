@@ -250,6 +250,8 @@ function createNotificationService(deps){
 		const senderUser = getUserById(db, authorId);
 		const senderSummary = buildUserNotificationSummary(senderUser, defaultAvatar) || { uuid: authorId, name: authorId, avatar: defaultAvatar };
 		const room = (db.rooms || []).find(entry=>entry.id === msg.roomId) || null;
+		const roomChannels = room && Array.isArray(room.channels) ? room.channels : [];
+		const channelMeta = roomChannels.find(entry=>entry && (entry.channel === msg.channel || entry.name === msg.channel)) || null;
 		recipients.forEach(userId=>{
 			const user = getUserById(db, userId);
 			if(!user) return;
@@ -263,6 +265,10 @@ function createNotificationService(deps){
 				roomId: msg.roomId,
 				channel: msg.channel || ''
 			};
+			if(channelMeta){
+				if(channelMeta.name) data.channelName = channelMeta.name;
+				if(channelMeta.type) data.channelType = channelMeta.type;
+			}
 			if(room) data.roomName = room.name || null;
 			sendNotificationToUser(user, type, data);
 		});
