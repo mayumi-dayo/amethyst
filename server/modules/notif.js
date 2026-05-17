@@ -23,7 +23,6 @@ function stripMarkdownForNotification(md=''){
 		return String(md || '').slice(0, 200);
 	}
 }
-/*
 function formatNotificationChannelLabel(data){
 	const rawChannel = String(data.channelName || data.channel || 'chat').trim();
 	if(!rawChannel) return 'chat';
@@ -31,7 +30,6 @@ function formatNotificationChannelLabel(data){
 	if(channelType === 'voice') return rawChannel;
 	return rawChannel.startsWith('#') ? rawChannel : `# ${rawChannel}`;
 }
-*/
 
 function buildPushNotificationUrl(notification){
 	const type = notification && notification.type;
