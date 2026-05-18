@@ -5,6 +5,7 @@ body.mobile-app #topbar .left,body.mobile-app #topbar .right{display:flex;align-
 body.mobile-app #topbar .left{flex:1 1 auto;min-width:0}
 body.mobile-app #topbar .right{flex:0 0 auto;margin-left:auto}
 body.mobile-app #topbar .topbtn{margin-right:0}
+body.mobile-app #topbar .install-app-button{white-space:nowrap}
 body.mobile-app .top-user-center{flex:0 1 auto;min-width:0;padding:0;align-items:flex-start;justify-content:center}
 body.mobile-app .top-user-center .user-text{min-width:0}
 body.mobile-app .top-user-center .user-name,body.mobile-app .top-user-center .user-uuid{max-width:42vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

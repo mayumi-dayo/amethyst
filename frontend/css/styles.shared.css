@@ -198,6 +198,12 @@ textarea.amethyst-input{border:1px solid var(--border);background:var(--surface2
 .message-delete-modal{max-width:420px}
 .message-delete-modal p{margin:8px 0 0;font-size:14px}
 .message-delete-preview{margin:8px 0 0;padding:8px;border:1px solid var(--border);background:var(--surface2);font-size:13px;color:var(--muted)}
+.install-app-ios-header{display:flex;align-items:center;gap:8px}
+.install-app-ios-header h3{margin:0;min-width:0;flex:1 1 auto}
+.install-app-ios-back{margin-left:auto;white-space:nowrap}
+.install-app-ios-instructions{margin-top:12px}
+.install-app-ios-instructions p{margin:8px 0 0;font-size:14px}
+.install-app-ios-instructions p:first-child{margin-top:0}
 .btn-danger{background:#c0392b;color:#fff;border:1px solid #922b21}
 .btn-danger:hover{filter:brightness(1.08)}
 .btn-muted{background:var(--surface2);color:var(--muted);border:1px solid var(--border)}

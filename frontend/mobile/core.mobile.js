@@ -81,6 +81,7 @@ import { renderFriendsPage } from '/mobile/friends.mobile.js';
 import { renderSettingsPage } from '/mobile/settings.mobile.js';
 import { openGroupChatCreateModal } from '/mobile/groupchat.mobile.js';
 import { initMobileGestures } from '/mobile/gestures.js';
+import { initInstallAppButton } from '/mobile/installapp.js';
 import {
   bindNotificationHandlers,
   browserNotifyEnabled,
@@ -1276,6 +1277,7 @@ async function init(){
   if(voiceToggleBtn){
     voiceToggleBtn.addEventListener('click', ()=> toggleVoicePopupVisibility());
   }
+  initInstallAppButton({ t });
   updateVoiceChrome();
   initSpeedDial();
   initImageViewer({ t });

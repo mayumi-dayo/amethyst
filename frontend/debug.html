@@ -30,6 +30,7 @@
         </div>
         <div class="right">
           <button id="voice-window-toggle" class="topbtn voice-window-toggle hidden" type="button" aria-pressed="false">Voice</button>
+          <button id="install-app-button" class="topbtn install-app-button hidden" type="button">Download App</button>
           <button data-route="#friends" class="topbtn">Friends</button>
           <button data-route="#settings" class="topbtn">Settings</button>
           <div class="speed-dial-wrapper">
@@ -131,8 +132,8 @@
         stylesheet.href = useMobileBundle ? '/css/styles.mobile.css' : '/css/styles.desktop.css';
       }
       appScript.src = useMobileBundle
-        ? '/mobile/core.mobile.js?v=20260422h'
-        : '/desktop/core.desktop.js?v=20260422h';
+        ? '/mobile/core.mobile.js?v=20260518a'
+        : '/desktop/core.desktop.js?v=20260518a';
       document.body.appendChild(appScript);
     </script>
   </body>

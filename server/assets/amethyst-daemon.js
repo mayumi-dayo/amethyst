@@ -1,4 +1,4 @@
-const SHELL_CACHE_NAME = 'amethyst-shell-v20260516a';
+const SHELL_CACHE_NAME = 'amethyst-shell-v20260518a';
 const IMAGE_CACHE_NAME = 'amethyst-images-v20260513a';
 const APP_SHELL = [
   '/',
@@ -20,8 +20,8 @@ const APP_SHELL = [
   '/css/themes/mlm.css',
   '/css/themes/cheeto.css',
   '/css/themes/sakura.css',
-  '/desktop/core.desktop.js?v=20260422h',
-  '/mobile/core.mobile.js?v=20260422h',
+  '/desktop/core.desktop.js?v=20260518a',
+  '/mobile/core.mobile.js?v=20260518a',
   '/i18n/en.json',
   '/socket.io/socket.io.js',
   '/import/defaultProfile.jpg'
