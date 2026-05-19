@@ -271,6 +271,7 @@ configureMobileAnimationController({
 
 let mobileViewportSyncBound = false;
 let mobileViewportBaselineHeight = 0;
+let mobileViewportSyncFramePending = false;
 
 function getRouteButtons(){
   return qsa('.topbtn[data-route]');
@@ -366,16 +367,31 @@ function ensureMobileViewportSync(){
   syncMobileViewportMetrics();
   if(mobileViewportSyncBound) return;
   mobileViewportSyncBound = true;
-  const scheduleSync = ()=> requestAnimationFrame(()=>{
+  const runSync = ()=>{
+    mobileViewportSyncFramePending = false;
+    if(document.hidden) return;
     syncMobileViewportMetrics();
     updateMobileBottomBarVisibility();
-  });
+  };
+  const scheduleSync = ()=>{
+    if(document.hidden || mobileViewportSyncFramePending) return;
+    mobileViewportSyncFramePending = true;
+    requestAnimationFrame(runSync);
+  };
+  const handleVisibilityChange = ()=>{
+    if(document.hidden){
+      mobileViewportSyncFramePending = false;
+      return;
+    }
+    scheduleSync();
+  };
   window.addEventListener('resize', scheduleSync);
   window.addEventListener('orientationchange', scheduleSync);
   window.visualViewport?.addEventListener('resize', scheduleSync);
   window.visualViewport?.addEventListener('scroll', scheduleSync);
   document.addEventListener('focusin', scheduleSync);
   document.addEventListener('focusout', scheduleSync);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
 }
 
 function alwaysShowNavigationBarPrefKey(){ const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon'; return `ui:alwaysShowNavigationBar:${uid}`; }

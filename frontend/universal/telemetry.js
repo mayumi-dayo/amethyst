@@ -321,15 +321,49 @@ function updateAllTzDisplays(){
 	}catch(e){}
 }
 
+function clearLiveTzUpdater(){
+	try{
+		if(window._myspaceTzTimeout){
+			clearTimeout(window._myspaceTzTimeout);
+			window._myspaceTzTimeout = null;
+		}
+		if(window._myspaceTzInterval){
+			clearInterval(window._myspaceTzInterval);
+			window._myspaceTzInterval = null;
+		}
+	}catch(e){}
+}
+
+function scheduleLiveTzUpdater(){
+	clearLiveTzUpdater();
+	if(document.hidden) return;
+	updateAllTzDisplays();
+	const now = Date.now();
+	const msToNextMin = 60000 - (now % 60000);
+	window._myspaceTzTimeout = setTimeout(function tick(){
+		window._myspaceTzTimeout = null;
+		if(document.hidden) return;
+		updateAllTzDisplays();
+		window._myspaceTzInterval = setInterval(()=>{
+			if(document.hidden) return;
+			updateAllTzDisplays();
+		}, 60000);
+	}, msToNextMin);
+}
+
 export function initLiveTzUpdater(){
 	try{
-		if(window._myspaceTzInterval) return;
-		updateAllTzDisplays();
-		const now = Date.now();
-		const msToNextMin = 60000 - (now % 60000);
-		window._myspaceTzInterval = setTimeout(function tick(){
-			updateAllTzDisplays();
-			window._myspaceTzInterval = setInterval(updateAllTzDisplays, 60000);
-		}, msToNextMin);
+		if(window._myspaceTzVisibilityBound !== true){
+			document.addEventListener('visibilitychange', ()=>{
+				if(document.hidden){
+					clearLiveTzUpdater();
+					return;
+				}
+				scheduleLiveTzUpdater();
+			});
+			window._myspaceTzVisibilityBound = true;
+		}
+		if(window._myspaceTzTimeout || window._myspaceTzInterval) return;
+		scheduleLiveTzUpdater();
 	}catch(e){}
 }

@@ -1657,14 +1657,18 @@ function cleanupMiniProfileRoleOverflow(card){
 }
 
 function miniProfileOnWindowScroll(){
+  if(document.hidden) return;
   const card = miniProfileState.card;
   if(card && card.classList && card.classList.contains('visible')){
     if(miniProfileState.hoverCard) return;
     hideMiniProfile(true);
   }
 }
-window.addEventListener('scroll', miniProfileOnWindowScroll, true);
-window.addEventListener('resize', ()=> hideMiniProfile(true));
+window.addEventListener('scroll', miniProfileOnWindowScroll, { capture: true, passive: true });
+window.addEventListener('resize', ()=>{
+  if(document.hidden) return;
+  hideMiniProfile(true);
+});
 document.addEventListener('mousedown', (ev)=>{
   const card = miniProfileState.card;
   if(!card || !card.classList.contains('visible')) return;
@@ -4156,12 +4160,17 @@ function ensureReactionEventHandlers(){
   document.addEventListener('click', handleReactionDocumentClick);
   document.addEventListener('click', handleReplyLinkClick);
   window.addEventListener('scroll', (ev)=>{
+    if(document.hidden) return;
     if(activeEmojiPicker && activeEmojiPicker.contains(ev.target)) return;
     if(activeReactionTooltip && activeReactionTooltip.contains(ev.target)) return;
     closeEmojiPicker();
     closeReactionTooltip();
-  }, true);
-  window.addEventListener('resize', ()=>{ closeEmojiPicker(); closeReactionTooltip(); });
+  }, { capture: true, passive: true });
+  window.addEventListener('resize', ()=>{
+    if(document.hidden) return;
+    closeEmojiPicker();
+    closeReactionTooltip();
+  });
   reactionHandlersBound = true;
 }
 
