@@ -131,7 +131,6 @@ export function renderMarkdown(md=''){
 const initializedMarkdownAudioPlayers = new WeakSet();
 const markdownAudioFileInfoCache = new Map();
 let markdownAudioHandlersBound = false;
-let markdownAudioObserver = null;
 
 function formatMarkdownAudioTime(value){
 	const totalSeconds = Math.max(0, Math.floor(Number(value) || 0));
@@ -269,42 +268,39 @@ function syncMarkdownAudioPlayer(player){
 	}
 }
 
-function initializeMarkdownAudioPlayer(player){
-	if(!(player instanceof Element) || initializedMarkdownAudioPlayers.has(player)) return;
-	const audio = player.querySelector('.md-audio-element');
-	const scrubber = player.querySelector('.md-audio-scrubber');
-	if(!(audio instanceof HTMLAudioElement)) return;
-	const sync = ()=> syncMarkdownAudioPlayer(player);
-	const sourceUrl = audio.currentSrc || audio.getAttribute('src') || '';
-	audio.addEventListener('loadedmetadata', sync);
-	audio.addEventListener('durationchange', sync);
-	audio.addEventListener('timeupdate', sync);
-	audio.addEventListener('play', sync);
-	audio.addEventListener('pause', sync);
-	audio.addEventListener('ended', sync);
-	if(sourceUrl){
-		getMarkdownAudioFileInfo(sourceUrl).then(info=>{
-			if(!player.isConnected) return;
-			player._markdownAudioFileInfo = info;
-			sync();
-		});
-	}
-	if(scrubber instanceof HTMLInputElement){
-		scrubber.addEventListener('input', ()=>{
-			const nextValue = Number(scrubber.value || 0);
-			if(Number.isFinite(nextValue)){
-				audio.currentTime = nextValue;
-				sync();
-			}
-		});
-	}
+function ensureMarkdownAudioFileInfo(player, audio){
+	if(initializedMarkdownAudioPlayers.has(player)) return;
 	initializedMarkdownAudioPlayers.add(player);
-	sync();
+	const sourceUrl = audio.currentSrc || audio.getAttribute('src') || '';
+	if(!sourceUrl) return;
+	getMarkdownAudioFileInfo(sourceUrl).then(info=>{
+		if(!player.isConnected) return;
+		player._markdownAudioFileInfo = info;
+		syncMarkdownAudioPlayer(player);
+	});
 }
 
-function initializeMarkdownAudioPlayers(root=document){
-	if(!root || typeof root.querySelectorAll !== 'function') return;
-	root.querySelectorAll('.md-audio-player').forEach(initializeMarkdownAudioPlayer);
+// Media events don't bubble, so one capturing listener per event type on document
+// replaces per-player listeners and the former document-wide MutationObserver.
+function handleMarkdownAudioMediaEvent(ev){
+	const audio = ev.target;
+	if(!(audio instanceof HTMLAudioElement)) return;
+	const player = audio.closest('.md-audio-player');
+	if(!player) return;
+	if(ev.type === 'loadedmetadata') ensureMarkdownAudioFileInfo(player, audio);
+	syncMarkdownAudioPlayer(player);
+}
+
+function handleMarkdownAudioScrub(ev){
+	const scrubber = ev.target;
+	if(!(scrubber instanceof HTMLInputElement) || !scrubber.classList.contains('md-audio-scrubber')) return;
+	const player = scrubber.closest('.md-audio-player');
+	const audio = player?.querySelector('.md-audio-element');
+	const nextValue = Number(scrubber.value || 0);
+	if(audio instanceof HTMLAudioElement && Number.isFinite(nextValue)){
+		audio.currentTime = nextValue;
+		syncMarkdownAudioPlayer(player);
+	}
 }
 
 function handleMarkdownAudioDocumentClick(ev){
@@ -312,9 +308,9 @@ function handleMarkdownAudioDocumentClick(ev){
 	if(!toggle) return;
 	const player = toggle.closest('.md-audio-player');
 	if(!player) return;
-	initializeMarkdownAudioPlayer(player);
 	const audio = player.querySelector('.md-audio-element');
 	if(!(audio instanceof HTMLAudioElement)) return;
+	ensureMarkdownAudioFileInfo(player, audio);
 	ev.preventDefault();
 	if(audio.paused || audio.ended) audio.play().catch(()=>{});
 	else audio.pause();
@@ -323,18 +319,9 @@ function handleMarkdownAudioDocumentClick(ev){
 export function ensureMarkdownAudioEventHandlers(){
 	if(markdownAudioHandlersBound) return;
 	document.addEventListener('click', handleMarkdownAudioDocumentClick);
-	if(typeof MutationObserver === 'function'){
-		markdownAudioObserver = new MutationObserver(records=>{
-			records.forEach(record=>{
-				record.addedNodes.forEach(node=>{
-					if(!(node instanceof Element)) return;
-					if(node.matches('.md-audio-player')) initializeMarkdownAudioPlayer(node);
-					initializeMarkdownAudioPlayers(node);
-				});
-			});
-		});
-		markdownAudioObserver.observe(document.body, { childList: true, subtree: true });
-	}
-	initializeMarkdownAudioPlayers(document);
+	document.addEventListener('input', handleMarkdownAudioScrub);
+	['loadedmetadata','durationchange','timeupdate','play','pause','ended'].forEach(type=>{
+		document.addEventListener(type, handleMarkdownAudioMediaEvent, true);
+	});
 	markdownAudioHandlersBound = true;
 }

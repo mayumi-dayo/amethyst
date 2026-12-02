@@ -1,36 +1,15 @@
-const fs = require('fs');
 const path = require('path');
 const { createAppStateStore } = require('../storage');
+const { readServerConfig } = require('../modules/config');
+const { resolveDatabaseSettings } = require('../modules/dbconfig');
 
 const SERVER_DIR = path.join(__dirname, '..');
-const DB_PATH = path.join(SERVER_DIR, 'db.json');
 const SERVER_CONF_PATH = path.join(SERVER_DIR, 'server.conf');
 
-function readServerConfig(){
-	try{
-		if(!fs.existsSync(SERVER_CONF_PATH)) return {};
-		const raw = fs.readFileSync(SERVER_CONF_PATH, 'utf8');
-		return raw.split(/\r?\n/).reduce((config, line)=>{
-			const trimmed = line.trim();
-			if(!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) return config;
-			const separatorIndex = trimmed.indexOf('=');
-			if(separatorIndex === -1) return config;
-			const key = trimmed.slice(0, separatorIndex).trim();
-			const value = trimmed.slice(separatorIndex + 1).trim();
-			if(key) config[key] = value;
-			return config;
-		}, {});
-	}catch(err){
-		console.warn('Failed to read server.conf', err);
-		return {};
-	}
-}
-
 async function main(){
-	const serverConfig = readServerConfig();
-	const mode = process.env.DB_MODE || serverConfig.db_mode || 'json';
-	const databaseUrl = process.env.DATABASE_URL || process.env.POSTGRES_URL || serverConfig.database_url || serverConfig.postgres_url;
-	const store = createAppStateStore({ mode, databaseUrl, dbPath: DB_PATH, logger: console });
+	const serverConfig = readServerConfig(SERVER_CONF_PATH);
+	const settings = resolveDatabaseSettings(serverConfig);
+	const store = createAppStateStore({ ...settings, logger: console });
 
 	let payload;
 	try{

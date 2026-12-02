@@ -136,7 +136,6 @@ export async function renderMySpaceEditPage(el){
   const tzDisplay = user.lastTimezone ? formatTimezoneDisplay(user.lastTimezone) : '';
   const localTz = (()=>{ try{ return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }catch(e){ return ''; } })();
   const tzTitle = user.lastTimezone ? `${user.lastTimezone} • local: ${localTz}` : `local: ${localTz}`;
-  const bioHtml = renderMarkdown(user.profile?.text||'');
   const presenceDisplay = computePresenceDisplay(user);
   const presColor = presenceDisplay.color;
   const presLabel = presenceDisplay.label;

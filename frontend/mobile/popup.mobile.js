@@ -136,7 +136,7 @@ export function ensureMobileMessageLongPressHandlers(){
 	}, true);
 	document.addEventListener('pointerup', cancelLongPress, true);
 	document.addEventListener('pointercancel', cancelLongPress, true);
-	document.addEventListener('scroll', cancelLongPress, true);
+	document.addEventListener('scroll', cancelLongPress, { capture: true, passive: true });
 	document.addEventListener('click', (ev)=>{
 		if(Date.now() > mobileLongPressSuppressClickUntil) return;
 		if(!ev.target.closest('.message-fragment[data-message-id]')) return;
@@ -183,7 +183,7 @@ export function ensureMobileFriendLongPressHandlers(){
 	}, true);
 	document.addEventListener('pointerup', cancelLongPress, true);
 	document.addEventListener('pointercancel', cancelLongPress, true);
-	document.addEventListener('scroll', cancelLongPress, true);
+	document.addEventListener('scroll', cancelLongPress, { capture: true, passive: true });
 	document.addEventListener('click', (ev)=>{
 		if(Date.now() > mobileLongPressSuppressClickUntil) return;
 		if(!ev.target.closest('.mobile-friends-layout .friend[data-uuid]')) return;

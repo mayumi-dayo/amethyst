@@ -7,6 +7,7 @@ const path = require('path');
 const cors = require('cors');
 const multer = require('multer');
 const { createDatabaseService } = require('./modules/database');
+const { resolveDatabaseSettings } = require('./modules/dbconfig');
 const {
   getBooleanConfigValue,
   getMaxVoicechatBitrate,
@@ -70,7 +71,6 @@ const { createVoiceService } = require('./modules/voice');
 
 const FRONTEND_DIR = path.join(__dirname, '..', 'frontend');
 const ASSETS_DIR = path.join(__dirname, 'assets');
-const DB_PATH = path.join(__dirname, 'db.json');
 const SERVER_CONF_PATH = path.join(__dirname, 'server.conf');
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
 const DEFAULT_HISTORY_LIMIT = 30;
@@ -89,8 +89,8 @@ function buildHttpsRedirectLocation(req, httpsPort){
 }
 
 const SERVER_CONF = readServerConfig(SERVER_CONF_PATH);
-const DATABASE_URL = process.env.DATABASE_URL || process.env.POSTGRES_URL || SERVER_CONF.database_url || SERVER_CONF.postgres_url || '';
-const DB_MODE = String(process.env.DB_MODE || SERVER_CONF.db_mode || (DATABASE_URL ? 'postgres' : 'json')).trim().toLowerCase() === 'postgres' ? 'postgres' : 'json';
+const DB_SETTINGS = resolveDatabaseSettings(SERVER_CONF);
+const DB_MODE = DB_SETTINGS.mode;
 const TLS_KEY_PATH = getStringConfigValue(process.env.TLS_KEY_PATH, process.env.HTTPS_KEY_PATH, SERVER_CONF.tls_key_path, SERVER_CONF.https_key_path);
 const TLS_CERT_PATH = getStringConfigValue(process.env.TLS_CERT_PATH, process.env.HTTPS_CERT_PATH, SERVER_CONF.tls_cert_path, SERVER_CONF.https_cert_path);
 const TLS_CA_PATH = getStringConfigValue(process.env.TLS_CA_PATH, process.env.HTTPS_CA_PATH, SERVER_CONF.tls_ca_path, SERVER_CONF.https_ca_path);
@@ -120,9 +120,12 @@ const {
   readDB,
   writeDB
 } = createDatabaseService({
-  mode: DB_MODE,
-  databaseUrl: DATABASE_URL,
-  dbPath: DB_PATH,
+  mode: DB_SETTINGS.mode,
+  databaseUrl: DB_SETTINGS.databaseUrl,
+  mysqlConfig: DB_SETTINGS.mysqlConfig,
+  sqlitePath: DB_SETTINGS.sqlitePath,
+  dbPath: DB_SETTINGS.dbPath,
+  legacyDbPath: DB_SETTINGS.legacyDbPath,
   logger: console,
   defaultData: DEFAULT_DB,
   normalizeDatabase

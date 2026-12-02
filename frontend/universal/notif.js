@@ -263,19 +263,6 @@ export function setNotificationSoundUrl(url){
 	try{ if(state.user) state.user.notifySoundCustomUrl = url || ''; }catch(e){}
 }
 
-function getNotificationSoundName(){
-	const { state } = getUniversalShared();
-	try{
-		const custom = state.user && state.user.notifySoundCustomName;
-		if(custom) return custom;
-	}catch(e){}
-	try{
-		const raw = localStorage.getItem(notificationSoundNameKey());
-		if(raw) return raw;
-	}catch(e){}
-	return '';
-}
-
 export function setNotificationSoundName(name){
 	const { state } = getUniversalShared();
 	try{
@@ -302,7 +289,7 @@ export function playNotificationSound(opts={}){
 	}
 }
 
-function stripMarkdown(md=''){
+export function stripMarkdown(md=''){
 	try{
 		let s = String(md);
 		s = s.replace(/```[\s\S]*?```/g, '');

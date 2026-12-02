@@ -56,7 +56,6 @@ export function initVoice({
 	const DEFAULT_VOICE_RECORDER_AUDIO_BITS_PER_SECOND = 64000;
 	const VOICE_PCM_BUFFER_SIZE = 4096;
 	const VOICE_PCM_CHANNELS = 1;
-	const VOICE_PCM_MIME_TYPE = 'audio/pcm;codec=s16le;rate=48000;channels=1';
 	const VOICE_DEVICE_ID_KEY = 'voice:inputDeviceId';
 	const VOICE_DEVICE_LABEL_KEY = 'voice:inputDeviceLabel';
 	const VOICE_MUTED_KEY = 'voice:muted';

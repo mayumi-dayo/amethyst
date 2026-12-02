@@ -1,4 +1,7 @@
 server/node_modules/
 server/uploads/
 server/db.json
+server/database/*
+!server/database/.gitkeep
+!server/database/init-mysql.sql
 server/package-lock.json

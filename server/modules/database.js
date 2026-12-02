@@ -4,12 +4,15 @@ function createDatabaseService(deps){
 	const {
 		mode,
 		databaseUrl,
+		mysqlConfig,
+		sqlitePath,
 		dbPath,
+		legacyDbPath,
 		logger,
 		defaultData,
 		normalizeDatabase
 	} = deps;
-	const dbStore = createAppStateStore({ mode, databaseUrl, dbPath, logger: logger || console });
+	const dbStore = createAppStateStore({ mode, databaseUrl, mysqlConfig, sqlitePath, dbPath, legacyDbPath, logger: logger || console });
 	let db = null;
 
 	function writeDB(nextDb){

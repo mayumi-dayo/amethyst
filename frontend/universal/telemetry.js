@@ -208,8 +208,9 @@ export function updatePresenceIndicators(){
 				else if(entry.color === 'yellow') color = '#f1c40f';
 				else if(entry.color === 'red') color = '#e74c3c';
 			}
-			dot.style.background = color;
-			dot.title = entry ? entry.color : 'offline';
+			const title = entry ? entry.color : 'offline';
+			if(dot.dataset.color !== color){ dot.dataset.color = color; dot.style.background = color; }
+			if(dot.title !== title) dot.title = title;
 		});
 		updateMembersPanelGrouping();
 		updateProfilePresenceDisplays();
@@ -316,20 +317,32 @@ function updateAllTzDisplays(){
 			const tz = el.dataset.tz || '';
 			if(!tz){ el.textContent = ''; return; }
 			const txt = formatTimezoneDisplay(tz) || '';
-			el.textContent = txt;
+			if(el.textContent !== txt) el.textContent = txt;
 		});
 	}catch(e){}
 }
 
-export function initLiveTzUpdater(){
-	try{
-		if(window._myspaceTzInterval) return;
+let tzTimer = null;
+let tzVisibilityBound = false;
+
+function scheduleTzTick(){
+	clearTimeout(tzTimer);
+	// Sleep entirely while the tab is hidden; visibilitychange resumes the cycle.
+	if(document.hidden) return;
+	tzTimer = setTimeout(()=>{
 		updateAllTzDisplays();
-		const now = Date.now();
-		const msToNextMin = 60000 - (now % 60000);
-		window._myspaceTzInterval = setTimeout(function tick(){
-			updateAllTzDisplays();
-			window._myspaceTzInterval = setInterval(updateAllTzDisplays, 60000);
-		}, msToNextMin);
-	}catch(e){}
+		scheduleTzTick();
+	}, 60000 - (Date.now() % 60000));
+}
+
+export function initLiveTzUpdater(){
+	updateAllTzDisplays();
+	if(tzVisibilityBound) return;
+	tzVisibilityBound = true;
+	document.addEventListener('visibilitychange', ()=>{
+		if(document.hidden) return clearTimeout(tzTimer);
+		updateAllTzDisplays();
+		scheduleTzTick();
+	});
+	scheduleTzTick();
 }

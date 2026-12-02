@@ -250,10 +250,6 @@ export async function renderBlogsPage(el){
     ensureBlogPagingState,
     getVisibleBlogEntries,
     resetBlogPaging,
-    updateBlogCommentCountState,
-    getOrderedBlogComments,
-    getVisibleBlogComments,
-    getBlogCommentsVisibleCount,
     BLOG_PAGE_SIZE,
     renderRoute
   } = shared;
@@ -640,32 +636,6 @@ function buildBlogCommentTree(comments){
     roots.push(comment);
   });
   return { commentMap, childrenMap, roots };
-}
-
-function buildBlogCommentReplyLinkMarkup(comment, tree, userMap){
-  const { escapeHtml, escapeHtmlAttr, t } = getDesktopShared();
-  if(!comment?.replyTo) return '';
-  const target = tree.commentMap.get(comment.replyTo);
-  const labelText = (()=>{
-    if(target){
-      const user = userMap.get(target.author);
-      return (user && (user.name || user.uuid)) || target.author || (t('unknown_user') || 'Unknown user');
-    }
-    return t('unknown_user') || 'Unknown user';
-  })();
-  const snippet = target ? formatBlogCommentSnippet(target) : (t('original_message_missing') || 'Original message is not loaded yet.');
-  const prefixBase = t('replying_to_short') || t('replying_to') || 'Replying to';
-  const prefixRaw = `${String(prefixBase).replace(/\s*:\s*$/,'')}:`;
-  const safePrefix = escapeHtml(prefixRaw);
-  const safeSnippet = escapeHtml(snippet);
-  const targetUser = target ? userMap.get(target.author) : null;
-  const safeAvatar = escapeHtmlAttr(targetUser?.profile?.photo || '/import/defaultProfile.jpg');
-  const safeAlt = escapeHtmlAttr(labelText);
-  const ariaLabel = `${prefixRaw} ${labelText} ${snippet}`.trim();
-  const bodyHtml = target
-    ? `<span class="msg-reply-link-body"><img class="msg-reply-link-avatar" src="${safeAvatar}" alt="${safeAlt}"/><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`
-    : `<span class="msg-reply-link-body"><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`;
-  return `<button type="button" class="msg-reply-link" data-target-message="${escapeHtmlAttr(comment.replyTo)}" aria-label="${escapeHtmlAttr(ariaLabel)}"><span class="msg-reply-link-prefix">${safePrefix}</span>${bodyHtml}</button>`;
 }
 
 function getBlogCommentLikeState(comment){

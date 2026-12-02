@@ -150,49 +150,6 @@ export function syncThemeColorWithCurrentTheme(){
 }
 
 const SERVICE_WORKER_URL = '/amethyst-daemon.js';
-const APP_CONF_URL = '/app.conf';
-let runtimeConfigPromise = null;
-
-function parseRuntimeConfig(text){
-  const out = {};
-  if(typeof text !== 'string') return out;
-  text.split(/\r?\n/).forEach(line=>{
-    const trimmed = line.trim();
-    if(!trimmed || trimmed.startsWith('#') || trimmed.startsWith(';')) return;
-    const separatorIndex = trimmed.indexOf('=');
-    if(separatorIndex === -1) return;
-    const key = trimmed.slice(0, separatorIndex).trim();
-    const value = trimmed.slice(separatorIndex + 1).trim();
-    if(key) out[key] = value;
-  });
-  return out;
-}
-
-async function loadRuntimeConfig(){
-  if(runtimeConfigPromise) return runtimeConfigPromise;
-  runtimeConfigPromise = (typeof fetch !== 'function'
-    ? Promise.resolve({})
-    : fetch(APP_CONF_URL, { cache: 'no-store' })
-      .then(resp=> resp.ok ? resp.text() : '')
-      .then(raw=> parseRuntimeConfig(raw))
-      .catch(()=>({}))
-  );
-  return runtimeConfigPromise;
-}
-
-function cloneValue(value){
-  if(typeof structuredClone === 'function') return structuredClone(value);
-  return JSON.parse(JSON.stringify(value));
-}
-
-function parseBooleanSetting(value, fallback){
-  if(value === undefined || value === null || value === '') return fallback;
-  if(typeof value === 'boolean') return value;
-  const normalized = String(value).trim().toLowerCase();
-  if(['1','true','yes','on'].includes(normalized)) return true;
-  if(['0','false','no','off'].includes(normalized)) return false;
-  return fallback;
-}
 
 function normalizeScope(scope){
   return String(scope || 'anon');

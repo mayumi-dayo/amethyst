@@ -202,17 +202,6 @@ async function openCreateRoomModal(options={}){
   nameInput?.focus();
 }
 
-function updateSingleRoomChannelCache(room){
-  const { state } = getMobileShared();
-  if(!room || !room.id) return [];
-  const normalized = normalizeChannelList(room.channels);
-  if(!state._roomChannelCache) state._roomChannelCache = {};
-  if(!state._groupChatRoomIds) state._groupChatRoomIds = {};
-  state._roomChannelCache[room.id] = normalized;
-  state._groupChatRoomIds[room.id] = !!isGroupChatRoom(room);
-  return normalized;
-}
-
 export function updateRoomChannelCacheFromRooms(rooms){
   const { state } = getMobileShared();
   if(!state._roomChannelCache) state._roomChannelCache = {};
@@ -487,7 +476,6 @@ export async function renderRoomsPage(el){
     findChannelById,
     splitMembersByPresence,
     applyRoomBackground,
-    getRoomSettings,
     socket,
     clearPendingScroll,
     renderUnreadIndicator,

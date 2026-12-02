@@ -4,7 +4,9 @@ server
     server.js
     voice-server.js
     package.json
-    db.json
+    database/
+        db.json (json mode)
+        init-mysql.sql
 frontend
     index.html
     lib.js

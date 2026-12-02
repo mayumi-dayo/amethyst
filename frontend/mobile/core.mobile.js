@@ -3,7 +3,6 @@ import {
   setLang,
   getLang,
   initI18n,
-  langEmoji,
   fetchJsonWithLocalCache,
   loadRecentMessages,
   registerLayoutServiceWorker,
@@ -31,8 +30,7 @@ import {
   setMobileSettingsView,
   setMobileRoomSettingsView,
   setMobileDmSettingsView,
-  transitionMobileProfileIntoView,
-  transitionMobileProfileOutOfView
+
 } from '/mobile/animationcontroller.mobile.js';
 import {
   renderMessagesPage,
@@ -86,13 +84,13 @@ import {
   bindNotificationHandlers,
   browserNotifyEnabled,
   clearBlogUnreadState,
-  clearTopbarRouteUnread,
   clearPendingScroll,
   disableNotificationDaemonSubscription,
   getNotificationSoundVolume,
   playNotificationSound,
   requestBrowserNotificationPermissionOnLogin,
   renderUnreadIndicator,
+  stripMarkdown,
   setBrowserNotifyEnabled,
   setNotificationSoundName,
   setNotificationSoundUrl,
@@ -146,8 +144,6 @@ import {
   closeFriendActionModal as popupCloseFriendActionModal,
   openMessageEditModal as popupOpenMessageEditModal,
   openMessageDeleteModal as popupOpenMessageDeleteModal,
-  openMessageActionModal as popupOpenMessageActionModal,
-  openFriendActionModal as popupOpenFriendActionModal,
   openBlogActionModal as popupOpenBlogActionModal,
   openUserProfileModal as popupOpenUserProfileModal,
   isMessageDeleteModalOpenFor as popupIsMessageDeleteModalOpenFor,
@@ -510,6 +506,7 @@ const mobileSharedContext = {
   applyRoomBackground,
   clearPendingScroll,
   renderUnreadIndicator,
+  stripMarkdown,
   setActiveConversationFocus,
   getCurrentDmRoomId,
   renderTypingIndicator,
@@ -676,17 +673,6 @@ function updateSingleRoomChannelCache(room){
   if(!state._roomChannelCache) state._roomChannelCache = {};
   state._roomChannelCache[room.id] = normalized;
   return normalized;
-}
-
-function findRoomChannel(roomId, predicate){
-  const list = getRoomChannels(roomId);
-  return list.find(predicate) || null;
-}
-
-function findChannelByName(roomId, name){
-  if(!name) return null;
-  const lowered = name.toLowerCase();
-  return findRoomChannel(roomId, ch => (ch.name || '').toLowerCase() === lowered);
 }
 
 function getChannelDisplayName(roomId, channelId){
@@ -1008,7 +994,7 @@ function attachInfiniteScroll(container, roomId, channel, opts={}){
     container.removeEventListener('scroll', container._infiniteHandler);
   }
   container._infiniteHandler = handler;
-  container.addEventListener('scroll', handler);
+  container.addEventListener('scroll', handler, { passive: true });
 }
 
 function attachBottomLoadMore(container, opts={}){
@@ -1046,14 +1032,10 @@ function attachBottomLoadMore(container, opts={}){
     container.removeEventListener('scroll', container._bottomLoadMoreHandler);
   }
   container._bottomLoadMoreHandler = handler;
-  container.addEventListener('scroll', handler);
+  container.addEventListener('scroll', handler, { passive: true });
 }
 
 // Remember the last selected channel per room (per user) in localStorage
-function lastChannelKey(roomId){
-  const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
-  return `room:lastChannel:${uid}:${roomId}`;
-}
 configureMobileSpeedDial({
   t,
   qs,
@@ -1295,13 +1277,6 @@ async function init(){
   refreshFriendInviteIndicator();
 }
 
-function topHeader(){
-  if(!state.user) return `<div style="float:right">${t('please_login')}</div>`;
-  const countryFlag = state.user.lastCountry ? ` ${countryEmoji(state.user.lastCountry)}` : '';
-  const langFlag = state.user.lang ? ` ${langEmoji(state.user.lang)}` : '';
-  return `<div style="float:right">${escapeHtml(state.user.name)}${countryFlag}${langFlag} <button onclick="logout()" class="btn">${t('logout')}</button></div>`;
-}
-
 function getTopbarButton(route){
   const normalized = (route || '').replace(/^#/,'');
   return document.querySelector(`.topbtn[data-route="#${normalized}"]`);
@@ -1353,13 +1328,6 @@ function updateFriendsTopbarInviteIndicator(hasInvites){
   setTopbarButtonHighlight(getFriendsTopbarButton(), hasInvites);
   setTopbarButtonHighlight(getMenuTopbarButton(), hasInvites);
   setTopbarButtonHighlight(getMenuFriendsButton(), hasInvites);
-}
-
-function isLikelyDmRoom(roomId){
-  if(!roomId || typeof roomId !== 'string') return false;
-  const parts = roomId.split(':');
-  if(parts.length !== 2) return false;
-  return Boolean(parts[0]) && Boolean(parts[1]);
 }
 
 function updateFriendInviteIndicatorFromData(data){
@@ -2052,7 +2020,7 @@ function miniProfileOnWindowScroll(){
     hideMiniProfile(true);
   }
 }
-window.addEventListener('scroll', miniProfileOnWindowScroll, true);
+window.addEventListener('scroll', miniProfileOnWindowScroll, { capture: true, passive: true });
 window.addEventListener('resize', ()=> hideMiniProfile(true));
 document.addEventListener('mousedown', (ev)=>{
   const card = miniProfileState.card;
@@ -2079,13 +2047,6 @@ function getMembersPanelPref(){
     return v === 'true';
   }catch(e){ return true; }
 }
-function setMembersPanelPref(v){
-  try{ localStorage.setItem(membersPanelPrefKey(), v ? 'true' : 'false'); }catch(e){}
-  try{ if(state.user) state.user.membersPanelExpanded = !!v; }catch(e){}
-  // best-effort sync to server (ignore errors)
-  try{ api('/settings','POST',{ membersPanelExpanded: !!v }); }catch(e){}
-}
-
 async function logout(){
   try{ leaveVoiceChannel('logout'); }catch(e){}
   try{ hideVoicePopup(); }catch(e){}
@@ -2174,8 +2135,6 @@ async function renderRoute(){
   if(route.startsWith('user-')){ const uid = route.slice('user-'.length); updateMobileBottomBarVisibility(); return renderUserProfile(main, decodeURIComponent(uid)); }
   if(route === 'settings') return renderSettings(main);
   renderRooms(main);
-  // after rendering default fallback, update top menu active highlighting
-  updateTopMenuActive();
   updateMobileBottomBarVisibility();
 }
 
@@ -2184,7 +2143,6 @@ function connectSocket(){
     if(window.io){
       const query = Object.assign({}, getClientTimezoneQueryParams(), { clientKind: 'app' });
       socket = io({ query });
-      socket.on('connect', ()=>{ console.log('socket connected', socket.id); });
       socket.on('connect', async ()=>{
         if(state.activeRoomId){
           try{ socket.emit('join', state.activeRoomId); }catch(e){}
@@ -2587,10 +2545,6 @@ function openImageCropper(file, opts, cb){
 }
 
 // per-room settings stored in localStorage per-user under key `room:settings:{userUuid}:{roomId}`
-function roomSettingsKey(roomId){
-  const uid = (state.user && state.user.uuid) ? state.user.uuid : 'anon';
-  return `room:settings:${uid}:${roomId}`;
-}
 function isDMRoomId(roomId){
   if(!roomId || typeof roomId !== 'string') return false;
   if(!state.user || !state.user.uuid) return false;
@@ -4620,20 +4574,12 @@ function closeFriendActionModal(){
   popupCloseFriendActionModal();
 }
 
-function openFriendActionModal(friendUuid){
-  popupOpenFriendActionModal(friendUuid);
-}
-
 function openBlogActionModal(blogId, options={}){
   popupOpenBlogActionModal(blogId, options);
 }
 
 function openUserProfilePopup(userUuid, options={}){
   popupOpenUserProfileModal(userUuid, options);
-}
-
-function openMessageActionModal(messageId){
-  popupOpenMessageActionModal(messageId);
 }
 
 function openMessageEditModal(messageId){

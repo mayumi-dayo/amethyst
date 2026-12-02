@@ -234,7 +234,7 @@ export function updateBlogCommentCountState(blogId, count){
 
 export async function renderBlogsPage(el){
   const shared = getMobileShared();
-  const { state, api, t, escapeHtml, escapeHtmlAttr, formatTimestamp, renderMarkdown, attachMiniProfilesBySelector, getUser, qsa, attachBottomLoadMore, ensureBlogPagingState, getVisibleBlogEntries, resetBlogPaging, mobileUiState, qs, setMobileBlogsView, renderRoute, BLOG_PAGE_SIZE, openBlogActionModal } = shared;
+  const { state, api, t, escapeHtml, escapeHtmlAttr, renderMarkdown, attachMiniProfilesBySelector, getUser, qsa, attachBottomLoadMore, ensureBlogPagingState, getVisibleBlogEntries, resetBlogPaging, mobileUiState, qs, setMobileBlogsView, renderRoute, BLOG_PAGE_SIZE, openBlogActionModal } = shared;
   if(!state.user) return el.innerHTML = '<p>Please login</p>';
   const r = await api('/blogs','GET');
   const blogs = (r.blogs||[]).slice().sort((a,b)=>{
@@ -671,32 +671,6 @@ function buildBlogCommentTree(comments){
   return { commentMap, childrenMap, roots };
 }
 
-function buildBlogCommentReplyLinkMarkup(comment, tree, userMap){
-  const { escapeHtml, escapeHtmlAttr, t } = getMobileShared();
-  if(!comment?.replyTo) return '';
-  const target = tree.commentMap.get(comment.replyTo);
-  const labelText = (()=>{
-    if(target){
-      const user = userMap.get(target.author);
-      return (user && (user.name || user.uuid)) || target.author || (t('unknown_user') || 'Unknown user');
-    }
-    return t('unknown_user') || 'Unknown user';
-  })();
-  const snippet = target ? formatBlogCommentSnippet(target) : (t('original_message_missing') || 'Original message is not loaded yet.');
-  const prefixBase = t('replying_to_short') || t('replying_to') || 'Replying to';
-  const prefixRaw = `${String(prefixBase).replace(/\s*:\s*$/,'')}:`;
-  const safePrefix = escapeHtml(prefixRaw);
-  const safeSnippet = escapeHtml(snippet);
-  const targetUser = target ? userMap.get(target.author) : null;
-  const safeAvatar = escapeHtmlAttr(targetUser?.profile?.photo || '/import/defaultProfile.jpg');
-  const safeAlt = escapeHtmlAttr(labelText);
-  const ariaLabel = `${prefixRaw} ${labelText} ${snippet}`.trim();
-  const bodyHtml = target
-    ? `<span class="msg-reply-link-body"><img class="msg-reply-link-avatar" src="${safeAvatar}" alt="${safeAlt}"/><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`
-    : `<span class="msg-reply-link-body"><span class="msg-reply-link-snippet">${safeSnippet}</span></span>`;
-  return `<button type="button" class="msg-reply-link" data-target-message="${escapeHtmlAttr(comment.replyTo)}" aria-label="${escapeHtmlAttr(ariaLabel)}"><span class="msg-reply-link-prefix">${safePrefix}</span>${bodyHtml}</button>`;
-}
-
 function getBlogCommentLikeState(comment){
   const { state } = getMobileShared();
   const users = Array.isArray(comment?.reactions?.[BLOG_COMMENT_REACTION_EMOJI]) ? comment.reactions[BLOG_COMMENT_REACTION_EMOJI] : [];
@@ -716,7 +690,7 @@ function replaceBlogCommentInState(blogId, nextComment){
 }
 
 function buildBlogCommentHtml(comment, tree, userMap, depth=0){
-  const { escapeHtmlAttr, escapeHtml, formatTimestamp, renderMarkdown, t, state } = getMobileShared();
+  const { escapeHtmlAttr, escapeHtml, formatTimestamp, renderMarkdown, t } = getMobileShared();
   const safeId = escapeHtmlAttr(comment.id || '');
   const user = userMap.get(comment.author) || { uuid: comment.author };
   const photo = user?.profile?.photo || '/import/defaultProfile.jpg';
@@ -1107,7 +1081,7 @@ function ensureMobileBlogCommentLongPressHandlers(){
   }, true);
   document.addEventListener('pointerup', cancelLongPress, true);
   document.addEventListener('pointercancel', cancelLongPress, true);
-  document.addEventListener('scroll', cancelLongPress, true);
+  document.addEventListener('scroll', cancelLongPress, { capture: true, passive: true });
   document.addEventListener('click', (ev)=>{
     if(Date.now() > mobileBlogCommentLongPressSuppressClickUntil) return;
     if(!ev.target.closest('.blog-comment-fragment[data-comment-id]')) return;
@@ -1120,14 +1094,6 @@ function ensureMobileBlogCommentLongPressHandlers(){
     ev.preventDefault();
   }, true);
   mobileBlogCommentLongPressBound = true;
-}
-
-async function editBlogComment(commentId){
-  openBlogCommentEditModal(commentId);
-}
-
-async function deleteBlogComment(commentId){
-  openBlogCommentDeleteModal(commentId);
 }
 
 async function toggleBlogCommentReaction(commentId, emoji=BLOG_COMMENT_REACTION_EMOJI){
@@ -1210,7 +1176,7 @@ async function renderBlogComments(blogId, opts={}){
 }
 
 async function toggleBlogHeart(blogId, triggerEl){
-  const { api, state, t } = getMobileShared();
+  const { api, state } = getMobileShared();
   if(!blogId) return;
   try{
     const res = await api(`/blogs/${encodeURIComponent(blogId)}/heart`, 'POST');

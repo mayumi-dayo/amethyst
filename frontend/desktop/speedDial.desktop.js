@@ -338,13 +338,6 @@ function updateSpeedDialButtonVisual(){
 	btn.setAttribute('data-dnd-active', isActive ? 'true' : 'false');
 }
 
-function handleSpeedDialNavigation(route){
-	closeSpeedDial();
-	if(typeof speedDialDeps.navigateToRoute === 'function'){
-		speedDialDeps.navigateToRoute(route);
-	}
-}
-
 export function syncSpeedDialForm({ force=false }={}){
 	const state = getState();
 	if(speedDialUi.button){
