@@ -52,14 +52,38 @@ function createClearedSessionCookie(req, sessionCookieName){
 	return parts.join('; ');
 }
 
-function getSessionTokenFromRequest(req, sessionCookieName){
-	const cookies = parseCookieHeader(req && req.headers ? req.headers.cookie : '');
-	return cookies[sessionCookieName] || null;
+// A browser can send several cookies with the same name (e.g. a stale one from another path
+// or an earlier deployment). Collect every value so a dead token can't shadow a live one.
+function getSessionTokenCandidates(cookieHeader, sessionCookieName){
+	if(!cookieHeader || typeof cookieHeader !== 'string') return [];
+	const out = [];
+	for(const part of cookieHeader.split(';')){
+		const trimmed = part.trim();
+		const sep = trimmed.indexOf('=');
+		if(sep === -1 || trimmed.slice(0, sep).trim() !== sessionCookieName) continue;
+		const raw = trimmed.slice(sep + 1).trim();
+		let value = raw;
+		try{ value = decodeURIComponent(raw); }catch(err){}
+		if(value && !out.includes(value)) out.push(value);
+	}
+	return out;
 }
 
-function getSessionTokenFromSocket(socket, sessionCookieName){
-	const cookies = parseCookieHeader(socket && socket.handshake && socket.handshake.headers ? socket.handshake.headers.cookie : '');
-	return cookies[sessionCookieName] || null;
+function pickSessionToken(candidates, dbSnapshot){
+	if(dbSnapshot){
+		const valid = candidates.find(token => resolveSessionUserId(dbSnapshot, token));
+		if(valid) return valid;
+	}
+	return candidates[0] || null;
+}
+
+function getSessionTokenFromRequest(req, sessionCookieName, dbSnapshot){
+	return pickSessionToken(getSessionTokenCandidates(req && req.headers ? req.headers.cookie : '', sessionCookieName), dbSnapshot);
+}
+
+function getSessionTokenFromSocket(socket, sessionCookieName, dbSnapshot){
+	const header = socket && socket.handshake && socket.handshake.headers ? socket.handshake.headers.cookie : '';
+	return pickSessionToken(getSessionTokenCandidates(header, sessionCookieName), dbSnapshot);
 }
 
 function resolveSessionUserId(dbSnapshot, token){
@@ -154,11 +178,15 @@ function createAuthMiddleware(deps){
 		setPresenceInterval
 	} = deps;
 	return function authMiddleware(req,res,next){
-		const token = getSessionTokenFromRequest(req, sessionCookieName);
-		if(!token) return res.status(401).json({ error: 'missing token' });
 		const db = readDB();
+		const token = getSessionTokenFromRequest(req, sessionCookieName, db);
+		if(!token) return res.status(401).json({ error: 'missing token' });
 		const uid = resolveSessionUserId(db, token);
-		if(!uid) return res.status(401).json({ error: 'invalid token' });
+		if(!uid){
+			// Tell the browser to drop the dead cookie so it can't keep shadowing a fresh login.
+			res.setHeader('Set-Cookie', createClearedSessionCookie(req, sessionCookieName));
+			return res.status(401).json({ error: 'invalid token' });
+		}
 		req.userId = uid;
 		req.sessionToken = token;
 		if(typeof getPresenceInterval === 'function' && typeof setPresenceInterval === 'function' && !getPresenceInterval()){
@@ -199,7 +227,8 @@ function registerAuthRoutes(app, deps){
 			if(!passMatch) return res.status(401).json({ error: 'incorrect password' });
 			const clientIp = requestIp.getClientIp(req) || req.headers['x-forwarded-for'] || req.connection.remoteAddress || '';
 			try{
-				const response = await fetch(`http://ip-api.com/json/${clientIp}`);
+				// Bounded: a slow/blocked lookup must never hold the login request open.
+				const response = await fetch(`http://ip-api.com/json/${clientIp}`, { timeout: 2000 });
 				const info = await response.json();
 				if(info && info.countryCode) user.lastCountry = info.countryCode;
 			}catch(err){}
@@ -207,6 +236,11 @@ function registerAuthRoutes(app, deps){
 				const tzLabel = deriveTimezoneFromSource(req.body || {});
 				if(tzLabel) user.lastTimezone = tzLabel;
 			}catch(err){}
+			if(!db.sessions || typeof db.sessions !== 'object') db.sessions = {};
+			// Drop any dead session tokens this browser still presents.
+			for(const stale of getSessionTokenCandidates(req.headers && req.headers.cookie, sessionCookieName)){
+				if(!resolveSessionUserId(db, stale)) delete db.sessions[stale];
+			}
 			const token = uuidv4();
 			db.sessions[token] = user.uuid;
 			user.lang = lang || user.lang || 'en';
@@ -228,13 +262,14 @@ function registerAuthRoutes(app, deps){
 
 	app.post('/api/logout', (req,res)=>{
 		try{
-			const token = getSessionTokenFromRequest(req, sessionCookieName);
-			if(token){
+			const tokens = getSessionTokenCandidates(req.headers && req.headers.cookie, sessionCookieName);
+			if(tokens.length){
 				const db = readDB();
-				if(db.sessions && db.sessions[token]){
-					delete db.sessions[token];
-					writeDB(db);
+				let changed = false;
+				for(const token of tokens){
+					if(db.sessions && db.sessions[token]){ delete db.sessions[token]; changed = true; }
 				}
+				if(changed) writeDB(db);
 			}
 		}catch(err){
 			console.warn('logout cleanup failed', err);
@@ -303,6 +338,7 @@ module.exports = {
 	deriveTimezoneFromSource,
 	getSessionTokenFromRequest,
 	getSessionTokenFromSocket,
+	getSessionTokenCandidates,
 	parseCookieHeader,
 	registerAuthRoutes,
 	resolveSessionUserId,

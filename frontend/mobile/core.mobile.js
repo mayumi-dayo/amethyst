@@ -2047,6 +2047,13 @@ function getMembersPanelPref(){
     return v === 'true';
   }catch(e){ return true; }
 }
+let sessionExpiryHandled = false;
+window.addEventListener('amethyst:session-expired', ()=>{
+  if(sessionExpiryHandled || !state.user) return;
+  sessionExpiryHandled = true;
+  Promise.resolve(logout()).finally(()=>{ sessionExpiryHandled = false; });
+});
+
 async function logout(){
   try{ leaveVoiceChannel('logout'); }catch(e){}
   try{ hideVoicePopup(); }catch(e){}
@@ -2142,7 +2149,9 @@ function connectSocket(){
   try{
     if(window.io){
       const query = Object.assign({}, getClientTimezoneQueryParams(), { clientKind: 'app' });
-      socket = io({ query });
+      // io() would otherwise hand back the existing (possibly unauthenticated) socket for this origin.
+      try{ if(socket){ socket.removeAllListeners?.(); socket.disconnect(); } }catch(e){}
+      socket = io({ query, forceNew: true });
       socket.on('connect', async ()=>{
         if(state.activeRoomId){
           try{ socket.emit('join', state.activeRoomId); }catch(e){}

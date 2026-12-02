@@ -74,12 +74,15 @@ function bindLanguageSelector(root, options={}){
 }
 
 function mapLoginErrorMessage(error){
-	const rawMessage = error && error.error ? error.error : t('incorrect_login');
+	// Only a real server answer about credentials may say "incorrect login"; anything else is a failure, not a wrong password.
+	const rawMessage = error && error.error ? error.error : 'login failed';
 	const messageMap = {
 		'uuid not found': 'UUID not found',
 		'incorrect password': 'Incorrect password',
 		'missing uuid/password': 'Enter UUID and password',
-		'login failed': 'Login failed (server error)'
+		'login failed': 'Login failed (server error)',
+		'invalid server response': 'Login failed (server error)',
+		'request failed': 'Login failed'
 	};
 	return messageMap[rawMessage] || rawMessage;
 }
@@ -127,27 +130,28 @@ export function clearStoredSessionToken(){
 export async function attemptAutoLogin(){
 	const state = getState();
 	if(!state || !authDeps.api) return false;
-	try{
-		try{
-			const me = await authDeps.api('/me', 'GET');
-			if(me && me.user){
-				state.token = null;
-				authDeps.cacheOwnProfile?.(me.user);
-				await applyUserSessionPreferences(me.user);
-				authDeps.applyUnreadSummary?.(me.unread);
-				if(authDeps.hydrateRecentMessagesFromCache){
-					await authDeps.hydrateRecentMessagesFromCache();
-				}
-				try{ authDeps.updateTopUserCenter?.(); }catch(e){}
-				authDeps.connectSocket?.();
-				return true;
-			}
-		}catch(e){}
-		clearStoredSessionToken();
+	let me = null;
+	try{ me = await authDeps.api('/me', 'GET'); }catch(e){ me = null; }
+	if(me && me.user){
 		state.token = null;
-		state.user = null;
-		authDeps.applyUnreadSummary?.(null);
-	}catch(e){}
+		// Each setup step is isolated so one failure can't log out a valid session.
+		const steps = [
+			()=> authDeps.cacheOwnProfile?.(me.user),
+			()=> applyUserSessionPreferences(me.user),
+			()=> authDeps.applyUnreadSummary?.(me.unread),
+			()=> authDeps.hydrateRecentMessagesFromCache?.(),
+			()=> authDeps.updateTopUserCenter?.(),
+			()=> authDeps.connectSocket?.()
+		];
+		for(const step of steps){
+			try{ await step(); }catch(err){ console.warn('auto-login setup step failed', err); }
+		}
+		return true;
+	}
+	clearStoredSessionToken();
+	state.token = null;
+	state.user = null;
+	try{ authDeps.applyUnreadSummary?.(null); }catch(e){}
 	return false;
 }
 
@@ -191,25 +195,29 @@ export async function renderLoginView(el){
 			}catch(e){}
 			const tzPayloadForLogin = authDeps.getClientTimezonePayload ? authDeps.getClientTimezonePayload() : {};
 			const response = await authDeps.api('/login', 'POST', Object.assign({ uuid, password: pass, lang }, tzPayloadForLogin));
+			// The session now exists server-side. Setup problems below are logged but never reported as a failed login.
+			const safely = async (label, fn)=>{ try{ await fn(); }catch(err){ console.warn(`login step failed: ${label}`, err); } };
 			state.token = null;
 			clearStoredSessionToken();
-			authDeps.cacheOwnProfile?.(response.user);
-			try{ authDeps.updateTopUserCenter?.(); }catch(e){}
+			await safely('profile', ()=> authDeps.cacheOwnProfile?.(response.user));
+			await safely('top bar', ()=> authDeps.updateTopUserCenter?.());
 			state.messagePaging = {};
-			state.messages = authDeps.normalizeMessages ? authDeps.normalizeMessages(response.messages || []) : (response.messages || []);
-			authDeps.rebuildDmLastActivity?.();
-			authDeps.scheduleRecentMessagesCachePersist?.();
-			authDeps.applyUnreadSummary?.(response.unread);
-			await applyUserSessionPreferences(response.user);
-			try{ state.showMembersPanel = authDeps.getMembersPanelPref ? authDeps.getMembersPanelPref() : true; }catch(e){}
-			authDeps.connectSocket?.();
-			await Promise.resolve(authDeps.requestBrowserNotificationPermissionOnLogin?.());
-			reportClientTimezone();
+			await safely('messages', ()=>{
+				state.messages = authDeps.normalizeMessages ? authDeps.normalizeMessages(response.messages || []) : (response.messages || []);
+				authDeps.rebuildDmLastActivity?.();
+				authDeps.scheduleRecentMessagesCachePersist?.();
+			});
+			await safely('unread', ()=> authDeps.applyUnreadSummary?.(response.unread));
+			await safely('preferences', ()=> applyUserSessionPreferences(response.user));
+			await safely('members panel', ()=>{ state.showMembersPanel = authDeps.getMembersPanelPref ? authDeps.getMembersPanelPref() : true; });
+			await safely('socket', ()=> authDeps.connectSocket?.());
+			await safely('notifications', ()=> authDeps.requestBrowserNotificationPermissionOnLogin?.());
+			await safely('timezone', ()=> reportClientTimezone());
 			const post = (function(){ try{ return sessionStorage.getItem('post_login_route'); }catch(e){ return null; } })();
 			try{ sessionStorage.removeItem('post_login_route'); }catch(e){}
-			location.hash = post || '#rooms';
+			location.hash = post && post !== '#login' && post !== '#register' ? post : '#rooms';
 			authDeps.renderRoute?.();
-			authDeps.refreshFriendInviteIndicator?.();
+			await safely('friend indicator', ()=> authDeps.refreshFriendInviteIndicator?.());
 		}catch(e){
 			const msgEl = qs('#login-msg', el);
 			if(msgEl) msgEl.textContent = mapLoginErrorMessage(e);

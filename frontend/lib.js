@@ -155,10 +155,22 @@ function normalizeScope(scope){
   return String(scope || 'anon');
 }
 
+// Endpoints that legitimately answer 401 without meaning "your session expired".
+const SESSION_EXEMPT_PATHS = ['/login', '/register', '/logout', '/me'];
+
 async function fetchJson(url, method, headers, body){
   const res = await fetch(url, { method, headers, body, credentials: 'same-origin' });
-  const data = await res.json();
-  if(!res.ok) throw data;
+  let data = null;
+  try{ data = await res.json(); }catch(e){}
+  if(!res.ok){
+    // Non-JSON error bodies (proxy pages, timeouts) still need a usable error object.
+    const error = (data && typeof data === 'object') ? data : { error: res.status >= 500 ? 'login failed' : 'request failed' };
+    if(res.status === 401 && typeof window !== 'undefined' && !SESSION_EXEMPT_PATHS.some(p => url.includes(p))){
+      window.dispatchEvent(new CustomEvent('amethyst:session-expired'));
+    }
+    throw Object.assign({ status: res.status }, error);
+  }
+  if(data === null) throw { error: 'invalid server response', status: res.status };
   return data;
 }
 

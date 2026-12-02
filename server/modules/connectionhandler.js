@@ -34,8 +34,8 @@ function registerConnectionHandlers(io, deps){
 		const connectionTs = formatLogTimestamp();
 		const clientKind = getSocketClientKind(socket);
 		const isNotificationDaemonSocket = clientKind === 'notificationdaemon';
-		const token = getSessionTokenFromSocket(socket, sessionCookieName);
 		const db = readDB();
+		const token = getSessionTokenFromSocket(socket, sessionCookieName, db);
 		const uid = resolveSessionUserId(db, token);
 		if(!uid){
 			console.log(`\x1b[32msocket connected without auth user=unknown kind=${clientKind} ts=${connectionTs}\x1b[0m`);
